@@ -16,7 +16,6 @@ public class GameActivity extends NativeActivity {
 
     @Override protected void onCreate(Bundle b) {
         Log.i("GameActivity.onCreate");
-        MinecraftLoader.logPairip(this);
         try {
             File dir = new File(getFilesDir(), "mclibs");
             Log.i("mclibs isi: " + java.util.Arrays.toString(dir.list()));
@@ -26,6 +25,8 @@ public class GameActivity extends NativeActivity {
                 try {
                     MinecraftLoader.addMcDex(this, cl);
                     dexDone = true;
+                    MinecraftLoader.logPairip(this);
+                    MinecraftLoader.pairipInit(cl);
                     MinecraftLoader.loadDirect(cl, MinecraftLoader.mcInfo(this));
                     ok = true;
                     Log.i("load langsung dari lib Minecraft asli OK");

@@ -216,6 +216,25 @@ public final class MinecraftLoader {
         }
     }
 
+    /**
+     * Jalankan inisialisasi Java PairIP milik Minecraft (StartupLauncher.launch) sebelum lib native
+     * di-load. Di Minecraft asli ini jalan lewat com.pairip.application.Application; di launcher
+     * Application itu tidak dipakai, jadi native PairIP belum pernah diinisialisasi.
+     */
+    public static void pairipInit(ClassLoader cl) {
+        try {
+            Class<?> sl = Class.forName("com.pairip.StartupLauncher", true, cl);
+            Method m = sl.getDeclaredMethod("launch");
+            m.setAccessible(true);
+            Log.i("memanggil StartupLauncher.launch()");
+            m.invoke(null);
+            Log.i("StartupLauncher.launch() selesai");
+        } catch (Throwable t) {
+            Throwable c = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+            Log.e("StartupLauncher.launch gagal", c);
+        }
+    }
+
     /** Tambahkan folder lib ke native library path classloader (dibutuhkan NativeActivity). */
     @SuppressWarnings("unchecked")
     public static void addNativePath(ClassLoader cl, File dir) throws Exception {
