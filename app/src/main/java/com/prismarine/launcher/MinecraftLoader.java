@@ -265,7 +265,44 @@ public final class MinecraftLoader {
      * di-load. Di Minecraft asli ini jalan lewat com.pairip.application.Application; di launcher
      * Application itu tidak dipakai, jadi native PairIP belum pernah diinisialisasi.
      */
+    public static volatile boolean pairipDone = false;
+
+    /**
+     * Seperti Minecraft asli: jalankan PairIP di Application.attachBaseContext, sebelum proses sempat
+     * membuka hwbinder dll. Dugaan: hwbinder ter-mmap kalau launch() dipanggil terlambat (dari Activity),
+     * dan scan memori PairIP crash (SIGBUS) saat membaca mapping itu.
+     */
+    public static void earlyPairip(Context base) {
+        try {
+            Log.init(base, "game");
+            Log.i("earlyPairip: di Application.attachBaseContext, direct=" + (direct != null) + " err=" + directErr);
+            if (direct == null) return;
+            addMcDex(base, direct);
+            logPairip(base);
+            pairipInit(base, direct);
+            Log.i("earlyPairip selesai");
+        } catch (Throwable t) {
+            Log.e("earlyPairip gagal", t);
+        }
+    }
+
+    private static void logBinderMaps(String when) {
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/maps"))) {
+            String ln;
+            boolean any = false;
+            while ((ln = r.readLine()) != null) {
+                if (ln.contains("binder")) { Log.i("maps " + when + ": " + ln); any = true; }
+            }
+            if (!any) Log.i("maps " + when + ": TIDAK ada mapping binder");
+        } catch (Throwable t) {
+            Log.e("baca maps gagal", t);
+        }
+    }
+
     public static void pairipInit(Context c, ClassLoader cl) {
+        if (pairipDone) { Log.i("pairipInit dilewati (sudah jalan)"); return; }
+        pairipDone = true;
+        logBinderMaps("sebelum launch");
         for (String cn : new String[]{"com.pairip.VMRunner", "com.pairip.StartupLauncher"}) {
             try {
                 Class<?> k = Class.forName(cn, false, cl);
@@ -331,6 +368,9 @@ public final class MinecraftLoader {
             final boolean[] stop = {false};
             Thread mapsT = new Thread(() -> {
                 String last = "";
+                Set<String> base = new HashSet<>();
+                Set<String> logged = new HashSet<>();
+                boolean first = true;
                 while (!stop[0]) {
                     try {
                         ByteArrayOutputStream bo = new ByteArrayOutputStream();
@@ -340,7 +380,25 @@ public final class MinecraftLoader {
                             while ((n = in.read(b)) > 0) bo.write(b, 0, n);
                         }
                         String cur = bo.toString("UTF-8");
-                        if (!cur.equals(last)) { last = cur; Log.side("maps-last.log", bo.toByteArray()); }
+                        if (!cur.equals(last)) {
+                            last = cur;
+                            Log.side("maps-last.log", bo.toByteArray());
+                            for (String ln : cur.split("\n")) {
+                                if (first) { base.add(ln); continue; }
+                                if (base.contains(ln) || !logged.add(ln)) continue;
+                                Log.i("maps BARU: " + ln);
+                            }
+                            first = false;
+                            for (String ln : cur.split("\n")) {
+                                try {
+                                    int dash = ln.indexOf('-'), sp = ln.indexOf(' ');
+                                    long a = Long.parseLong(ln.substring(0, dash), 16);
+                                    long b = Long.parseLong(ln.substring(dash + 1, sp), 16);
+                                    if (a <= 0xdf0ef000L + 0x2000L && b >= 0xdf0ef000L - 0x2000L && logged.add("T" + ln))
+                                        Log.i("maps dekat fault 0xdf0ef000: " + ln);
+                                } catch (Throwable ignored) { }
+                            }
+                        }
                         Thread.sleep(8);
                     } catch (Throwable ignored) { }
                 }

@@ -12,7 +12,10 @@ public class App extends Application {
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
         if (Build.VERSION.SDK_INT >= 28) HiddenApiBypass.addHiddenApiExemptions("L");
-        if (isGame()) MinecraftLoader.installDirectLoader(base);
+        if (isGame()) {
+            MinecraftLoader.installDirectLoader(base);
+            MinecraftLoader.earlyPairip(base);
+        }
     }
 
     private static Boolean game;

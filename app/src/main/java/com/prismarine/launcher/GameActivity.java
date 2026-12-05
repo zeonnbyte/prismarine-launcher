@@ -23,7 +23,7 @@ public class GameActivity extends NativeActivity {
             boolean dexDone = false, ok = false;
             if (MinecraftLoader.direct != null && cl == MinecraftLoader.direct) {
                 try {
-                    MinecraftLoader.addMcDex(this, cl);
+                    if (!MinecraftLoader.pairipDone) MinecraftLoader.addMcDex(this, cl);
                     dexDone = true;
                     MinecraftLoader.addMcAssets(this);
                     MinecraftLoader.logPairip(this);
