@@ -303,6 +303,10 @@ public final class MinecraftLoader {
         if (pairipDone) { Log.i("pairipInit dilewati (sudah jalan)"); return; }
         pairipDone = true;
         logBinderMaps("sebelum launch");
+        try {
+            ApplicationInfo mi = mcInfo(c);
+            Log.i("ukuran base.apk=" + new File(mi.sourceDir).length() + " byte");
+        } catch (Throwable ignored) { }
         for (String cn : new String[]{"com.pairip.VMRunner", "com.pairip.StartupLauncher"}) {
             try {
                 Class<?> k = Class.forName(cn, false, cl);
@@ -386,6 +390,8 @@ public final class MinecraftLoader {
                             for (String ln : cur.split("\n")) {
                                 if (first) { base.add(ln); continue; }
                                 if (base.contains(ln) || !logged.add(ln)) continue;
+                                if (ln.contains("dalvik-large") || ln.contains("libc_malloc")
+                                        || ln.contains("scudo") || ln.contains("dalvik-allocspace")) continue;
                                 Log.i("maps BARU: " + ln);
                             }
                             first = false;
