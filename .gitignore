@@ -1,0 +1,6 @@
+*.p12
+*.pem
+*.base64
+build/
+.gradle/
+local.properties
