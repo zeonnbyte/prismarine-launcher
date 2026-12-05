@@ -12,7 +12,18 @@ public class App extends Application {
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(base);
         if (Build.VERSION.SDK_INT >= 28) HiddenApiBypass.addHiddenApiExemptions("L");
-        if ("game".equals(processTag())) MinecraftLoader.installDirectLoader(base);
+        if (isGame()) MinecraftLoader.installDirectLoader(base);
+    }
+
+    private static Boolean game;
+    static boolean isGame() {
+        if (game == null) game = "game".equals(processTag());
+        return game;
+    }
+
+    /** Di proses :game, kenalkan diri sebagai Minecraft asli (cek identitas PairIP / lisensi). */
+    @Override public String getPackageName() {
+        return isGame() ? MinecraftLoader.MC_PKG : super.getPackageName();
     }
 
     @Override public void onCreate() {

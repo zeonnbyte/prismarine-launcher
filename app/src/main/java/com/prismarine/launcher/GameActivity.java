@@ -12,8 +12,11 @@ import java.io.File;
  * tersedia di classloader launcher dan asset-nya harus terbaca. Dicocokkan per versi Minecraft.
  */
 public class GameActivity extends NativeActivity {
+    @Override public String getPackageName() { return MinecraftLoader.MC_PKG; }
+
     @Override protected void onCreate(Bundle b) {
         Log.i("GameActivity.onCreate");
+        MinecraftLoader.logPairip(this);
         try {
             File dir = new File(getFilesDir(), "mclibs");
             Log.i("mclibs isi: " + java.util.Arrays.toString(dir.list()));

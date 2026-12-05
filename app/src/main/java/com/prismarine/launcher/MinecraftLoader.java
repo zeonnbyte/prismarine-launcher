@@ -195,6 +195,27 @@ public final class MinecraftLoader {
         if (err != null) throw new UnsatisfiedLinkError(String.valueOf(err));
     }
 
+    /** Diagnostik: identitas yang dilihat kode PairIP milik Minecraft. */
+    public static void logPairip(Context c) {
+        try {
+            ApplicationInfo mc = mcInfo(c);
+            Log.i("identitas: getPackageName=" + c.getPackageName()
+                    + " MC className=" + mc.className
+                    + " installer=" + c.getPackageManager().getInstallerPackageName(MC_PKG));
+            for (String cn : new String[]{"com.pairip.application.Application", "com.pairip.VMRunner",
+                    "com.pairip.SignatureCheck", "com.pairip.licensecheck.LicenseClientV3"}) {
+                try {
+                    Class.forName(cn, false, c.getClassLoader());
+                    Log.i("pairip class ada: " + cn);
+                } catch (Throwable t) {
+                    Log.i("pairip class tidak ada: " + cn);
+                }
+            }
+        } catch (Throwable t) {
+            Log.e("logPairip gagal", t);
+        }
+    }
+
     /** Tambahkan folder lib ke native library path classloader (dibutuhkan NativeActivity). */
     @SuppressWarnings("unchecked")
     public static void addNativePath(ClassLoader cl, File dir) throws Exception {

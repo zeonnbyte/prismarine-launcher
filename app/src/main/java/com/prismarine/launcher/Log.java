@@ -61,7 +61,7 @@ public final class Log {
 
     // ---------------------------------------------------------------- sinks
     private static String versionName() {
-        try { return app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionName; }
+        try { return app.getPackageManager().getPackageInfo(app.getApplicationInfo().packageName, 0).versionName; }
         catch (Throwable t) { return "?"; }
     }
 
