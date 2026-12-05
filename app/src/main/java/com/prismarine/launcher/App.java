@@ -13,6 +13,7 @@ public class App extends Application {
         super.attachBaseContext(base);
         if (Build.VERSION.SDK_INT >= 28) HiddenApiBypass.addHiddenApiExemptions("L");
         if (isGame()) {
+            MinecraftLoader.initStrategy(base);
             MinecraftLoader.installDirectLoader(base);
             MinecraftLoader.earlyPairip(base);
         }

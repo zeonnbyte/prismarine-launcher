@@ -163,6 +163,28 @@ public final class MinecraftLoader {
      * Dipanggil dari App.attachBaseContext, jadi tidak boleh memakai Log.
      */
     public static void installDirectLoader(Context base) {
+        if (strategy == 4) {
+            try {
+                ClassLoader old = base.getClassLoader();
+                Context mcCtx = base.createPackageContext(MC_PKG,
+                        Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
+                ClassLoader mcCl = mcCtx.getClassLoader();
+                Field par = ClassLoader.class.getDeclaredField("parent");
+                par.setAccessible(true);
+                par.set(mcCl, old);
+                Field pi = base.getClass().getDeclaredField("mPackageInfo");
+                pi.setAccessible(true);
+                Object pkg = pi.get(base);
+                Field cl = pkg.getClass().getDeclaredField("mClassLoader");
+                cl.setAccessible(true);
+                cl.set(pkg, mcCl);
+                direct = mcCl;
+                unified = true;
+                return;
+            } catch (Throwable t) {
+                directErr = "S4 gagal: " + t;
+            }
+        }
         try {
             ApplicationInfo mc = mcInfo(base);
             ClassLoader old = base.getClassLoader();
@@ -184,12 +206,35 @@ public final class MinecraftLoader {
     public static void loadDirect(ClassLoader cl, ApplicationInfo mc) throws Exception {
         File dir = new File(mc.nativeLibraryDir);
         Log.i("load langsung dari " + dir);
+        if (unified) {
+            Set<String> done = new HashSet<>();
+            try { preloadNeeded(cl, dir, "libminecraftpe.so", done, 0); }
+            catch (Throwable t) { Log.e("preloadNeeded gagal", t); }
+        }
         for (String n : new String[]{"libc++_shared.so", "libfmod.so", "libminecraftpe.so"}) {
             File f = new File(dir, n);
             if (!f.exists()) { Log.i("lewati (tidak ada): " + n); continue; }
             Log.i("nativeLoad " + f);
             nativeLoadFrom(cl, f.getAbsolutePath());
             Log.i("OK: " + n);
+        }
+    }
+
+    /** Mode unified: load dependensi libminecraftpe satu per satu (post-order) supaya JNI_OnLoad-nya jalan. */
+    private static void preloadNeeded(ClassLoader cl, File dir, String name, Set<String> done, int depth) {
+        if (depth > 8 || !done.add(name)) return;
+        File f = new File(dir, name);
+        if (!f.exists()) return;
+        ElfInfo info = ElfInfo.read(f);
+        if (info == null) return;
+        for (String dep : info.needed) preloadNeeded(cl, dir, dep, done, depth + 1);
+        if (name.equals("libminecraftpe.so") || name.equals("libpairipcore.so")) return;
+        try {
+            Log.i("preload dependensi: " + name);
+            nativeLoadFrom(cl, f.getAbsolutePath());
+            Log.i("OK (preload): " + name);
+        } catch (Throwable t) {
+            Log.e("preload gagal: " + name, t);
         }
     }
 
@@ -286,14 +331,18 @@ public final class MinecraftLoader {
      * membuka hwbinder dll. Dugaan: hwbinder ter-mmap kalau launch() dipanggil terlambat (dari Activity),
      * dan scan memori PairIP crash (SIGBUS) saat membaca mapping itu.
      */
-    /** Strategi PairIP, berganti tiap peluncuran (crash -> peluncuran berikutnya coba strategi lain). */
+    /** Strategi, berganti tiap peluncuran (crash -> peluncuran berikutnya coba strategi lain). */
     public static int strategy = -1;
-    private static final int[] ORDER = {1, 2, 3, 0};
+    public static boolean unified = false;
+    private static final int[] ORDER = {4, 1, 0};
     private static final String[] STRAT_NAME = {
         "S0: loader launcher (cara lama)",
-        "S1: loader ASLI Minecraft (createPackageContext INCLUDE_CODE)",
-        "S2: preload libpairipcore.so lalu loader launcher",
-        "S3: preload libpairipcore.so + loader ASLI Minecraft"};
+        "S1: PairIP lewat loader ASLI Minecraft, lib lewat loader launcher",
+        "S2: (dihapus)",
+        "S3: (dihapus)",
+        "S4: loader ASLI Minecraft jadi loader utama game (parent = loader launcher)"};
+
+    public static void initStrategy(Context c) { strategy = pickStrategy(c); }
 
     private static int pickStrategy(Context c) {
         try {
@@ -313,35 +362,25 @@ public final class MinecraftLoader {
             try (FileWriter w = new FileWriter(f)) { w.write(String.valueOf(n + 1)); }
             return ORDER[n % ORDER.length];
         } catch (Throwable t) {
-            return 1;
+            return 4;
         }
     }
 
     public static void earlyPairip(Context base) {
         try {
             Log.init(base, "game");
-            strategy = pickStrategy(base);
-            Log.i("STRATEGI " + strategy + " -> " + STRAT_NAME[strategy]);
+            if (strategy < 0) strategy = 4;
+            Log.i("STRATEGI " + strategy + " -> " + STRAT_NAME[strategy] + " unified=" + unified);
             Log.i("earlyPairip: di Application.attachBaseContext, direct=" + (direct != null) + " err=" + directErr);
             if (direct == null) return;
-            addMcDex(base, direct);
+            if (!unified) addMcDex(base, direct);
             logPairip(base);
-            ApplicationInfo mi = mcInfo(base);
             ClassLoader pcl = direct;
-            if (strategy == 1 || strategy == 3) {
+            if (!unified && strategy == 1) {
                 Context mcCtx = base.createPackageContext(MC_PKG,
                         Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
                 pcl = mcCtx.getClassLoader();
                 Log.i("loader asli Minecraft: " + pcl);
-            }
-            if (strategy == 2 || strategy == 3) {
-                String so = new File(mi.nativeLibraryDir, "libpairipcore.so").getAbsolutePath();
-                try {
-                    System.load(so);
-                    Log.i("preload OK: " + so);
-                } catch (Throwable t) {
-                    Log.e("preload libpairipcore gagal", t);
-                }
             }
             pairipInit(base, pcl);
             Log.i("earlyPairip selesai (strategi " + strategy + ")");
