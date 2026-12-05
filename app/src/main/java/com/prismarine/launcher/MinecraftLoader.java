@@ -278,6 +278,19 @@ public final class MinecraftLoader {
             }
         }
         try {
+            // Minecraft asli: com.pairip.application.Application memanggil VMRunner.setContext(this).
+            // VMRunner mencari APK base lewat context itu, jadi kasih context milik paket Minecraft.
+            Context mcCtx = c.createPackageContext(MC_PKG, Context.CONTEXT_IGNORE_SECURITY);
+            Class<?> vr = Class.forName("com.pairip.VMRunner", true, cl);
+            Method sc = vr.getDeclaredMethod("setContext", Context.class);
+            sc.setAccessible(true);
+            sc.invoke(null, mcCtx);
+            Log.i("VMRunner.setContext OK, codePath=" + mcCtx.getPackageCodePath()
+                    + " pkg=" + mcCtx.getPackageName());
+        } catch (Throwable t) {
+            Log.e("VMRunner.setContext gagal", t);
+        }
+        try {
             Class<?> sl = Class.forName("com.pairip.StartupLauncher", true, cl);
             Method m = sl.getDeclaredMethod("launch");
             m.setAccessible(true);
