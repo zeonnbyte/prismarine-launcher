@@ -358,7 +358,7 @@ public final class MinecraftLoader {
                     return Integer.parseInt(r.readLine().trim());
                 }
             }
-            File f = new File(c.getFilesDir(), "strategy-count-20.txt");
+            File f = new File(c.getFilesDir(), "strategy-count-21.txt");
             int n = 0;
             if (f.exists()) {
                 try (BufferedReader r = new BufferedReader(new FileReader(f))) {
@@ -408,6 +408,55 @@ public final class MinecraftLoader {
         }
     }
 
+    /**
+     * V0.0.21: dugaan crash SIGBUS (ldrex tidak selaras) di libpairipcore terjadi karena kita cuma
+     * meniru sebagian kerja com.pairip.application.Application asli (cuma VMRunner.setContext +
+     * StartupLauncher.launch()). Coba jalankan class Application ASLI Minecraft lewat reflection,
+     * supaya semua native init (hook, tabel simbol, dst.) yang biasanya jalan di attachBaseContext
+     * benar-benar lengkap, bukan reimplementasi manual kita.
+     */
+    private static boolean realApplicationInit(Context c, ClassLoader cl) {
+        try {
+            ApplicationInfo mi = mcInfo(c);
+            String appCn = mi.className != null ? mi.className : "com.pairip.application.Application";
+            Context mcCtx = c.createPackageContext(MC_PKG,
+                    Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
+            Class<?> appClass = Class.forName(appCn, true, cl);
+            Object app = appClass.newInstance();
+            Method attach = null;
+            for (Class<?> k = appClass; k != null && attach == null; k = k.getSuperclass()) {
+                try { attach = k.getDeclaredMethod("attachBaseContext", Context.class); }
+                catch (NoSuchMethodException ignored) { }
+            }
+            if (attach == null) { Log.i("realApplicationInit: attachBaseContext tidak ketemu"); return false; }
+            attach.setAccessible(true);
+            Log.i("realApplicationInit: memanggil " + appCn + ".attachBaseContext(mcCtx)");
+            attach.invoke(app, mcCtx);
+            Log.i("realApplicationInit: attachBaseContext selesai");
+            try {
+                Method onCreate = null;
+                for (Class<?> k = appClass; k != null && onCreate == null; k = k.getSuperclass()) {
+                    try { onCreate = k.getDeclaredMethod("onCreate"); }
+                    catch (NoSuchMethodException ignored) { }
+                }
+                if (onCreate != null) {
+                    onCreate.setAccessible(true);
+                    Log.i("realApplicationInit: memanggil " + appCn + ".onCreate()");
+                    onCreate.invoke(app);
+                    Log.i("realApplicationInit: onCreate selesai");
+                }
+            } catch (Throwable t) {
+                Throwable e = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+                Log.e("realApplicationInit: onCreate gagal (dilanjutkan)", e);
+            }
+            return true;
+        } catch (Throwable t) {
+            Throwable e = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+            Log.e("realApplicationInit gagal", e);
+            return false;
+        }
+    }
+
     public static void pairipInit(Context c, ClassLoader cl) {
         if (pairipDone) { Log.i("pairipInit dilewati (sudah jalan)"); return; }
         pairipDone = true;
@@ -416,6 +465,11 @@ public final class MinecraftLoader {
             ApplicationInfo mi = mcInfo(c);
             Log.i("ukuran base.apk=" + new File(mi.sourceDir).length() + " byte");
         } catch (Throwable ignored) { }
+        if (realApplicationInit(c, cl)) {
+            Log.i("pairipInit: pakai com.pairip.application.Application ASLI, selesai");
+            return;
+        }
+        Log.i("pairipInit: fallback ke metode manual (VMRunner+StartupLauncher)");
         for (String cn : new String[]{"com.pairip.VMRunner", "com.pairip.StartupLauncher"}) {
             try {
                 Class<?> k = Class.forName(cn, false, cl);
