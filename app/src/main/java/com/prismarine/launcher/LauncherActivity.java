@@ -1,0 +1,113 @@
+package com.prismarine.launcher;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.*;
+
+import java.io.File;
+
+public class LauncherActivity extends Activity {
+    private TextView logView;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Log.i("LauncherActivity.onCreate");
+
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+        }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(48, 48, 48, 48);
+
+        TextView info = new TextView(this);
+        info.setTextSize(16);
+        Button play = new Button(this);
+        play.setText("Mulai Minecraft");
+        Button show = new Button(this);
+        show.setText("Lihat log");
+        Button copy = new Button(this);
+        copy.setText("Salin log");
+        logView = new TextView(this);
+        logView.setTextSize(10);
+        logView.setTypeface(android.graphics.Typeface.MONOSPACE);
+        logView.setTextIsSelectable(true);
+
+        try {
+            String v = getPackageManager().getPackageInfo(MinecraftLoader.MC_PKG, 0).versionName;
+            info.setText("Minecraft terdeteksi: " + v + "\nProses: "
+                    + (MinecraftLoader.processIs64() ? "64" : "32") + "-bit, ABI: " + MinecraftLoader.abi());
+            Log.i("Minecraft terdeteksi: " + v);
+        } catch (Exception e) {
+            info.setText("Minecraft asli belum terinstal.\nInstal dulu dari Play Store.");
+            play.setEnabled(false);
+            Log.e("Minecraft tidak terinstal", e);
+        }
+
+        play.setOnClickListener(v -> {
+            play.setEnabled(false);
+            Toast.makeText(this, "Menyiapkan lib Minecraft...", Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                try {
+                    File dir = MinecraftLoader.extract(this);
+                    Log.i("extract OK -> " + dir);
+                    runOnUiThread(() -> {
+                        play.setEnabled(true);
+                        startActivity(new Intent(this, GameActivity.class));
+                    });
+                } catch (Throwable e) {
+                    Log.e("Gagal menyiapkan Minecraft", e);
+                    runOnUiThread(() -> {
+                        play.setEnabled(true);
+                        Toast.makeText(this, "Gagal: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    });
+                }
+            }, "extract").start();
+        });
+
+        show.setOnClickListener(v -> {
+            Log.dumpLogcat();
+            logView.postDelayed(() -> logView.setText(Log.readForDisplay(30000)), 800);
+        });
+
+        copy.setOnClickListener(v -> {
+            String text = Log.readForDisplay(60000);
+            ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE))
+                    .setPrimaryClip(ClipData.newPlainText("Prismarine log", text));
+            Toast.makeText(this, "Log disalin (" + text.length() + " karakter)", Toast.LENGTH_SHORT).show();
+        });
+
+        root.addView(info);
+        root.addView(play);
+        root.addView(show);
+        root.addView(copy);
+        root.addView(logView);
+
+        ScrollView sv = new ScrollView(this);
+        sv.addView(root);
+        setContentView(sv);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        Log.dumpLogcat();   // simpan logcat sesi sebelumnya (termasuk crash native)
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+        Log.refresh();
+        Log.i("izin storage: " + (ok ? "diberikan" : "ditolak"));
+    }
+}

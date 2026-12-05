@@ -1,0 +1,47 @@
+package com.prismarine.launcher;
+
+import android.app.NativeActivity;
+import android.os.Bundle;
+import java.io.File;
+
+/**
+ * NativeActivity (proses :game) yang menjalankan libminecraftpe.so milik Minecraft asli.
+ *
+ * TODO (bagian terberat): libminecraftpe.so memanggil balik class Java bawaan Minecraft
+ * (com.mojang.minecraftpe.MainActivity, HardwareInformation, dll) lewat JNI. Class itu harus
+ * tersedia di classloader launcher dan asset-nya harus terbaca. Dicocokkan per versi Minecraft.
+ */
+public class GameActivity extends NativeActivity {
+    @Override protected void onCreate(Bundle b) {
+        Log.i("GameActivity.onCreate");
+        try {
+            File dir = new File(getFilesDir(), "mclibs");
+            Log.i("mclibs isi: " + java.util.Arrays.toString(dir.list()));
+            MinecraftLoader.addMcDex(this, getClassLoader());
+            MinecraftLoader.addNativePath(getClassLoader(), dir);
+            Log.i("addNativePath OK");
+            MinecraftLoader.load(dir);
+            Log.i("semua lib ter-load");
+            try {
+                java.lang.reflect.Method m = android.content.res.AssetManager.class
+                        .getDeclaredMethod("addAssetPath", String.class);
+                m.setAccessible(true);
+                Object r = m.invoke(getAssets(), MinecraftLoader.mcInfo(this).sourceDir);
+                Log.i("addAssetPath -> " + r);
+            } catch (Throwable t) {
+                Log.e("addAssetPath gagal", t);
+            }
+        } catch (Throwable t) {
+            Log.e("Gagal menyiapkan libminecraftpe", t);
+            throw new RuntimeException(t);
+        }
+        Log.i("memanggil NativeActivity.onCreate");
+        super.onCreate(b);
+        Log.i("NativeActivity.onCreate selesai");
+    }
+
+    @Override protected void onStart()   { Log.i("GameActivity.onStart");   super.onStart(); }
+    @Override protected void onResume()  { Log.i("GameActivity.onResume");  super.onResume(); }
+    @Override protected void onPause()   { Log.i("GameActivity.onPause");   super.onPause(); }
+    @Override protected void onDestroy() { Log.i("GameActivity.onDestroy"); super.onDestroy(); }
+}
