@@ -138,6 +138,63 @@ public final class MinecraftLoader {
         dst.setReadable(true, false);
     }
 
+
+    /** ClassLoader yang namespace-nya mencakup folder lib Minecraft asli (diisi di App, proses :game). */
+    public static ClassLoader direct;
+    public static String directErr;
+
+    /**
+     * Ganti classloader LoadedApk dengan PathClassLoader yang library path-nya = nativeLibraryDir
+     * Minecraft asli, supaya lib bisa di-load langsung dari lokasi aslinya (bukan salinan mclibs).
+     * Dipanggil dari App.attachBaseContext, jadi tidak boleh memakai Log.
+     */
+    public static void installDirectLoader(Context base) {
+        try {
+            ApplicationInfo mc = mcInfo(base);
+            ClassLoader old = base.getClassLoader();
+            String lib = mc.nativeLibraryDir + File.pathSeparator + base.getApplicationInfo().nativeLibraryDir;
+            ClassLoader nl = new dalvik.system.PathClassLoader(base.getApplicationInfo().sourceDir, lib, old);
+            Field pi = base.getClass().getDeclaredField("mPackageInfo");
+            pi.setAccessible(true);
+            Object pkg = pi.get(base);
+            Field cl = pkg.getClass().getDeclaredField("mClassLoader");
+            cl.setAccessible(true);
+            cl.set(pkg, nl);
+            direct = nl;
+        } catch (Throwable t) {
+            directErr = String.valueOf(t);
+        }
+    }
+
+    /** Load lib langsung dari nativeLibraryDir Minecraft asli lewat classloader direct. */
+    public static void loadDirect(ClassLoader cl, ApplicationInfo mc) throws Exception {
+        File dir = new File(mc.nativeLibraryDir);
+        Log.i("load langsung dari " + dir);
+        for (String n : new String[]{"libc++_shared.so", "libfmod.so", "libminecraftpe.so"}) {
+            File f = new File(dir, n);
+            if (!f.exists()) { Log.i("lewati (tidak ada): " + n); continue; }
+            Log.i("nativeLoad " + f);
+            nativeLoadFrom(cl, f.getAbsolutePath());
+            Log.i("OK: " + n);
+        }
+    }
+
+    private static void nativeLoadFrom(ClassLoader cl, String path) throws Exception {
+        Method found = null;
+        for (Method m : Runtime.class.getDeclaredMethods()) {
+            if (m.getName().equals("nativeLoad")) { found = m; break; }
+        }
+        if (found == null) throw new NoSuchMethodException("Runtime.nativeLoad");
+        found.setAccessible(true);
+        Class<?>[] pt = found.getParameterTypes();
+        Object[] args = new Object[pt.length];
+        args[0] = path;
+        args[1] = cl;
+        if (pt.length > 2) args[2] = pt[2] == Class.class ? (Object) MinecraftLoader.class : null;
+        Object err = found.invoke(null, args);
+        if (err != null) throw new UnsatisfiedLinkError(String.valueOf(err));
+    }
+
     /** Tambahkan folder lib ke native library path classloader (dibutuhkan NativeActivity). */
     @SuppressWarnings("unchecked")
     public static void addNativePath(ClassLoader cl, File dir) throws Exception {

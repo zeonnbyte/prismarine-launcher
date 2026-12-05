@@ -17,10 +17,27 @@ public class GameActivity extends NativeActivity {
         try {
             File dir = new File(getFilesDir(), "mclibs");
             Log.i("mclibs isi: " + java.util.Arrays.toString(dir.list()));
-            MinecraftLoader.addMcDex(this, getClassLoader());
-            MinecraftLoader.addNativePath(getClassLoader(), dir);
-            Log.i("addNativePath OK");
-            MinecraftLoader.load(dir);
+            ClassLoader cl = getClassLoader();
+            boolean dexDone = false, ok = false;
+            if (MinecraftLoader.direct != null && cl == MinecraftLoader.direct) {
+                try {
+                    MinecraftLoader.addMcDex(this, cl);
+                    dexDone = true;
+                    MinecraftLoader.loadDirect(cl, MinecraftLoader.mcInfo(this));
+                    ok = true;
+                    Log.i("load langsung dari lib Minecraft asli OK");
+                } catch (Throwable t) {
+                    Log.e("load langsung gagal, pakai salinan mclibs", t);
+                }
+            } else {
+                Log.i("classloader langsung tidak aktif: " + MinecraftLoader.directErr);
+            }
+            if (!ok) {
+                if (!dexDone) MinecraftLoader.addMcDex(this, cl);
+                MinecraftLoader.addNativePath(cl, dir);
+                Log.i("addNativePath OK");
+                MinecraftLoader.load(dir);
+            }
             Log.i("semua lib ter-load");
             try {
                 java.lang.reflect.Method m = android.content.res.AssetManager.class

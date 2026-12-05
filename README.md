@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.6
+# Prismarine Launcher V0.0.7
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -17,7 +17,7 @@ gh secret set KEYSTORE_PASSWORD -R USER/REPO -b "PASSWORD_KAMU"
 gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
-Hasil build otomatis muncul di tab Releases (tag V0.0.6).
+Hasil build otomatis muncul di tab Releases (tag V0.0.7).
 
 ## Log (debug crash)
 Launcher menulis log ke:
