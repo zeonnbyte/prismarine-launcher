@@ -358,7 +358,7 @@ public final class MinecraftLoader {
                     return Integer.parseInt(r.readLine().trim());
                 }
             }
-            File f = new File(c.getFilesDir(), "strategy-count-19.txt");
+            File f = new File(c.getFilesDir(), "strategy-count-20.txt");
             int n = 0;
             if (f.exists()) {
                 try (BufferedReader r = new BufferedReader(new FileReader(f))) {

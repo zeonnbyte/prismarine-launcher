@@ -21,7 +21,7 @@
         <!-- Proses terpisah: kalau game crash, launcher tetap hidup dan bisa ambil logcat -->
         <activity android:name=".GameActivity"
             android:exported="false"
-            android:process=":game"
+            android:process="com.mojang.minecraftpe"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:screenOrientation="sensorLandscape">
             <meta-data android:name="android.app.lib_name" android:value="minecraftpe"/>

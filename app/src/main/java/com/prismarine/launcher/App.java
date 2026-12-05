@@ -43,7 +43,8 @@ public class App extends Application {
             if (s != null) {
                 int z = s.indexOf('\0');
                 if (z >= 0) s = s.substring(0, z);
-                return s.trim().endsWith(":game") ? "game" : "launcher";
+                s = s.trim();
+                return (s.endsWith(":game") || s.equals(MinecraftLoader.MC_PKG)) ? "game" : "launcher";
             }
         } catch (Exception ignored) { }
         return "launcher";
