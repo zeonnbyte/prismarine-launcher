@@ -93,10 +93,12 @@ public final class MinecraftLoader {
             File pub = new File(android.os.Environment.getExternalStoragePublicDirectory(
                     android.os.Environment.DIRECTORY_DOWNLOADS), "Prismarine Launcher");
             pub.mkdirs();
-            File src = new File(out, "libpairipcore.so");
-            if (src.exists()) {
-                copy(new FileInputStream(src), new File(pub, "libpairipcore.so"));
-                Log.i("libpairipcore.so diekspor ke " + pub + " (" + src.length() + " byte)");
+            for (String xn : new String[]{"libpairipcore.so", "libPlayFabMultiplayer.so"}) {
+                File src = new File(out, xn);
+                if (src.exists()) {
+                    copy(new FileInputStream(src), new File(pub, xn));
+                    Log.i(xn + " diekspor ke " + pub + " (" + src.length() + " byte)");
+                }
             }
         } catch (Throwable t) {
             Log.e("ekspor libpairipcore.so gagal", t);
@@ -163,7 +165,7 @@ public final class MinecraftLoader {
      * Dipanggil dari App.attachBaseContext, jadi tidak boleh memakai Log.
      */
     public static void installDirectLoader(Context base) {
-        if (strategy == 4) {
+        if (strategy == 4 || strategy == 5) {
             try {
                 ClassLoader old = base.getClassLoader();
                 Context mcCtx = base.createPackageContext(MC_PKG,
@@ -182,7 +184,7 @@ public final class MinecraftLoader {
                 unified = true;
                 return;
             } catch (Throwable t) {
-                directErr = "S4 gagal: " + t;
+                directErr = "S" + strategy + " gagal: " + t;
             }
         }
         try {
@@ -206,7 +208,7 @@ public final class MinecraftLoader {
     public static void loadDirect(ClassLoader cl, ApplicationInfo mc) throws Exception {
         File dir = new File(mc.nativeLibraryDir);
         Log.i("load langsung dari " + dir);
-        if (unified) {
+        if (unified && strategy != 5) {
             Set<String> done = new HashSet<>();
             try { preloadNeeded(cl, dir, "libminecraftpe.so", done, 0); }
             catch (Throwable t) { Log.e("preloadNeeded gagal", t); }
@@ -334,25 +336,29 @@ public final class MinecraftLoader {
     /** Strategi, berganti tiap peluncuran (crash -> peluncuran berikutnya coba strategi lain). */
     public static int strategy = -1;
     public static boolean unified = false;
-    private static final int[] ORDER = {4, 1, 0};
+    private static final int[] ORDER = {5, 4, 1};
     private static final String[] STRAT_NAME = {
         "S0: loader launcher (cara lama)",
         "S1: PairIP lewat loader ASLI Minecraft, lib lewat loader launcher",
         "S2: (dihapus)",
         "S3: (dihapus)",
-        "S4: loader ASLI Minecraft jadi loader utama game (parent = loader launcher)"};
+        "S4: loader ASLI Minecraft jadi loader utama game (parent = loader launcher)",
+        "S5: seperti S4 tapi TANPA preload manual (linker muat dependensi sendiri, seperti Minecraft asli)"};
 
     public static void initStrategy(Context c) { strategy = pickStrategy(c); }
 
     private static int pickStrategy(Context c) {
         try {
             File pin = new File(c.getFilesDir(), "strategy-pin.txt");
+            File pin2 = new File(android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS), "Prismarine Launcher/strategy-pin.txt");
+            if (!pin.exists() && pin2.exists()) pin = pin2;
             if (pin.exists()) {
                 try (BufferedReader r = new BufferedReader(new FileReader(pin))) {
                     return Integer.parseInt(r.readLine().trim());
                 }
             }
-            File f = new File(c.getFilesDir(), "strategy-count.txt");
+            File f = new File(c.getFilesDir(), "strategy-count-19.txt");
             int n = 0;
             if (f.exists()) {
                 try (BufferedReader r = new BufferedReader(new FileReader(f))) {
