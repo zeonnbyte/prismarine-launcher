@@ -358,7 +358,7 @@ public final class MinecraftLoader {
                     return Integer.parseInt(r.readLine().trim());
                 }
             }
-            File f = new File(c.getFilesDir(), "strategy-count-21.txt");
+            File f = new File(c.getFilesDir(), "strategy-count-22.txt");
             int n = 0;
             if (f.exists()) {
                 try (BufferedReader r = new BufferedReader(new FileReader(f))) {
@@ -465,11 +465,22 @@ public final class MinecraftLoader {
             ApplicationInfo mi = mcInfo(c);
             Log.i("ukuran base.apk=" + new File(mi.sourceDir).length() + " byte");
         } catch (Throwable ignored) { }
-        if (realApplicationInit(c, cl)) {
-            Log.i("pairipInit: pakai com.pairip.application.Application ASLI, selesai");
-            return;
+        boolean real = realApplicationInit(c, cl);
+        if (real) {
+            Log.i("pairipInit: pakai com.pairip.application.Application ASLI");
+        } else {
+            Log.i("pairipInit: fallback ke metode manual (VMRunner+StartupLauncher)");
+            manualPairipInit(c, cl);
         }
-        Log.i("pairipInit: fallback ke metode manual (VMRunner+StartupLauncher)");
+        // V0.0.22: VMRunner.job sepertinya Future async (kerja berat jalan di thread lain).
+        // Minecraft asli punya jeda (inflate window dkk.) sebelum native lib di-load, jadi job
+        // itu sempat selesai. Kita nyaris langsung load libminecraftpe setelah ini, jadi mungkin
+        // job itu BELUM selesai saat linker otomatis meng-init libpairipcore (DT_NEEDED dari
+        // libminecraftpe) -> baca tabel internal yang masih setengah terisi -> SIGBUS ldrex.
+        waitForPairipJob(cl);
+    }
+
+    private static void manualPairipInit(Context c, ClassLoader cl) {
         for (String cn : new String[]{"com.pairip.VMRunner", "com.pairip.StartupLauncher"}) {
             try {
                 Class<?> k = Class.forName(cn, false, cl);
@@ -590,6 +601,47 @@ public final class MinecraftLoader {
                 int sp = msg.indexOf(' ');
                 if (x instanceof IOException && sp > 0) findInMcApks(c, msg.substring(0, sp));
             }
+        }
+    }
+
+    /**
+     * V0.0.22: com.pairip.VMRunner.job adalah java.util.concurrent.Future -> kerja berat PairIP
+     * (termasuk kemungkinan isi tabel internal yang dibaca saat libminecraftpe di-load) jalan di
+     * thread lain secara async. Tunggu Future itu selesai dulu sebelum lanjut, supaya tabelnya
+     * sudah terisi penuh saat linker meng-init libpairipcore (dependensi libminecraftpe).
+     */
+    private static void waitForPairipJob(ClassLoader cl) {
+        long start = System.currentTimeMillis();
+        try {
+            Class<?> vr = Class.forName("com.pairip.VMRunner", false, cl);
+            Field jf = vr.getDeclaredField("job");
+            jf.setAccessible(true);
+            Object job = null;
+            for (int i = 0; i < 300 && job == null; i++) {
+                job = jf.get(null);
+                if (job == null) {
+                    try { Thread.sleep(10); } catch (InterruptedException ignored) { }
+                }
+            }
+            if (job == null) {
+                Log.i("VMRunner.job: tidak pernah terisi (tunggu " + (System.currentTimeMillis() - start) + " ms)");
+                return;
+            }
+            Log.i("VMRunner.job terisi setelah " + (System.currentTimeMillis() - start) + " ms, menunggu Future selesai...");
+            java.util.concurrent.Future<?> f = (java.util.concurrent.Future<?>) job;
+            try {
+                f.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                Log.i("VMRunner.job SELESAI total " + (System.currentTimeMillis() - start) + " ms");
+            } catch (java.util.concurrent.TimeoutException te) {
+                Log.i("VMRunner.job timeout 10 detik, lanjut saja");
+            } catch (Throwable jt) {
+                Throwable e = jt instanceof java.util.concurrent.ExecutionException && jt.getCause() != null ? jt.getCause() : jt;
+                Log.e("VMRunner.job gagal (lanjut saja)", e);
+            }
+        } catch (NoSuchFieldException nsf) {
+            Log.i("VMRunner.job: field tidak ada di class ini");
+        } catch (Throwable t) {
+            Log.e("waitForPairipJob gagal", t);
         }
     }
 
