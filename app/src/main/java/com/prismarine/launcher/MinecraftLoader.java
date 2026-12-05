@@ -225,7 +225,30 @@ public final class MinecraftLoader {
             if (f.exists()) loadOne(f, loaded);
             else Log.i("lewati (tidak ada): " + name);
         }
+        logElf(dir, "libminecraftpe.so");
+        logElf(dir, "libPlayFabMultiplayer.so");
+        try {
+            loadNeeded(dir, "libminecraftpe.so", loaded, new HashSet<>(), 0);
+        } catch (Throwable t) {
+            Log.e("urutan DT_NEEDED gagal, lanjut mode lama", t);
+        }
         loadWithDeps(dir, "libminecraftpe.so", loaded, 0);
+    }
+
+    private static void logElf(File dir, String name) {
+        ElfInfo i = ElfInfo.read(new File(dir, name));
+        Log.i(name + ": " + (i == null ? "tidak terbaca" : i.summary()));
+    }
+
+    /** Load dependensi mengikuti urutan DT_NEEDED (post-order), sama seperti urutan konstruktor linker. */
+    private static void loadNeeded(File dir, String name, Set<String> loaded, Set<String> visiting, int depth) {
+        if (depth > 8 || loaded.contains(name) || !visiting.add(name)) return;
+        File f = new File(dir, name);
+        if (!f.exists()) return;
+        ElfInfo info = ElfInfo.read(f);
+        if (info == null) return;
+        for (String dep : info.needed) loadNeeded(dir, dep, loaded, visiting, depth + 1);
+        if (!name.equals("libminecraftpe.so")) loadOne(f, loaded);
     }
 
     private static void loadOne(File f, Set<String> loaded) {
