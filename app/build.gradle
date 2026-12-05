@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.prismarine.launcher'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.prismarine.launcher'
+        minSdk 21
+        targetSdk 28
+        versionCode 3
+        versionName '0.0.3'
+        // Launcher murni Java: tidak ada .so sendiri, jadi otomatis jalan di 32-bit & 64-bit.
+    }
+
+    signingConfigs {
+        release {
+            def ks = file('zeonnbyte.p12')
+            if (ks.exists() && System.getenv('KEYSTORE_PASSWORD')) {
+                storeFile ks
+                storeType 'pkcs12'
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS') ?: 'zeonnbyte'
+                keyPassword System.getenv('KEY_PASSWORD') ?: System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingConfigs.release.storeFile != null) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { abortOnError false }
+}
+
+dependencies {
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:4.3'
+}

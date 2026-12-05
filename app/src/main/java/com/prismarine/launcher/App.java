@@ -1,0 +1,34 @@
+package com.prismarine.launcher;
+
+import android.app.Application;
+import android.content.Context;
+import android.os.Build;
+import org.lsposed.hiddenapibypass.HiddenApiBypass;
+
+import java.io.BufferedReader;
+import java.io.FileReader;
+
+public class App extends Application {
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(base);
+        if (Build.VERSION.SDK_INT >= 28) HiddenApiBypass.addHiddenApiExemptions("L");
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        Log.init(this, processTag());
+    }
+
+    /** "game" untuk proses :game, selain itu "launcher". */
+    private static String processTag() {
+        try (BufferedReader r = new BufferedReader(new FileReader("/proc/self/cmdline"))) {
+            String s = r.readLine();
+            if (s != null) {
+                int z = s.indexOf('\0');
+                if (z >= 0) s = s.substring(0, z);
+                return s.trim().endsWith(":game") ? "game" : "launcher";
+            }
+        } catch (Exception ignored) { }
+        return "launcher";
+    }
+}

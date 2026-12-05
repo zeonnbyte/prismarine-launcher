@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
+    <queries><package android:name="com.mojang.minecraftpe"/></queries>
+
+    <application
+        android:label="Prismarine Launcher"
+        android:name=".App"
+        android:extractNativeLibs="true"
+        android:requestLegacyExternalStorage="true"
+        android:hardwareAccelerated="true">
+
+        <activity android:name=".LauncherActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+
+        <!-- Proses terpisah: kalau game crash, launcher tetap hidup dan bisa ambil logcat -->
+        <activity android:name=".GameActivity"
+            android:exported="false"
+            android:process=":game"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:screenOrientation="sensorLandscape">
+            <meta-data android:name="android.app.lib_name" android:value="minecraftpe"/>
+        </activity>
+    </application>
+</manifest>
