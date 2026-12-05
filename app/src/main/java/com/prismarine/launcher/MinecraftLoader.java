@@ -216,12 +216,67 @@ public final class MinecraftLoader {
         }
     }
 
+    /** Tambahkan APK Minecraft (base + split) ke AssetManager context ini, supaya asset PairIP terbaca. */
+    public static void addMcAssets(Context c) {
+        try {
+            ApplicationInfo ai = mcInfo(c);
+            List<String> apks = new ArrayList<>();
+            apks.add(ai.sourceDir);
+            if (ai.splitSourceDirs != null) apks.addAll(Arrays.asList(ai.splitSourceDirs));
+            Method m = android.content.res.AssetManager.class.getDeclaredMethod("addAssetPath", String.class);
+            m.setAccessible(true);
+            for (String a : apks) {
+                Object r = m.invoke(c.getAssets(), a);
+                Log.i("addAssetPath " + new File(a).getName() + " -> " + r);
+            }
+        } catch (Throwable t) {
+            Log.e("addMcAssets gagal", t);
+        }
+    }
+
+    /** Cari entry bernama 'name' di semua APK Minecraft dan catat lokasinya. */
+    private static void findInMcApks(Context c, String name) {
+        try {
+            ApplicationInfo ai = mcInfo(c);
+            List<String> apks = new ArrayList<>();
+            apks.add(ai.sourceDir);
+            if (ai.splitSourceDirs != null) apks.addAll(Arrays.asList(ai.splitSourceDirs));
+            boolean any = false;
+            for (String apk : apks) {
+                try (ZipFile z = new ZipFile(apk)) {
+                    Enumeration<? extends ZipEntry> en = z.entries();
+                    while (en.hasMoreElements()) {
+                        String n = en.nextElement().getName();
+                        if (n.equals(name) || n.endsWith("/" + name)) {
+                            Log.i("entry '" + name + "' ada: " + n + " di " + new File(apk).getName());
+                            any = true;
+                        }
+                    }
+                } catch (IOException ignored) { }
+            }
+            if (!any) Log.i("entry '" + name + "' tidak ada di APK Minecraft mana pun");
+        } catch (Throwable t) {
+            Log.e("findInMcApks gagal", t);
+        }
+    }
+
     /**
      * Jalankan inisialisasi Java PairIP milik Minecraft (StartupLauncher.launch) sebelum lib native
      * di-load. Di Minecraft asli ini jalan lewat com.pairip.application.Application; di launcher
      * Application itu tidak dipakai, jadi native PairIP belum pernah diinisialisasi.
      */
-    public static void pairipInit(ClassLoader cl) {
+    public static void pairipInit(Context c, ClassLoader cl) {
+        for (String cn : new String[]{"com.pairip.VMRunner", "com.pairip.StartupLauncher"}) {
+            try {
+                Class<?> k = Class.forName(cn, false, cl);
+                StringBuilder sb = new StringBuilder(cn).append(":");
+                for (Field f : k.getDeclaredFields()) sb.append("\n  F ").append(f);
+                for (Method m : k.getDeclaredMethods()) sb.append("\n  M ").append(m);
+                Log.i(sb.toString());
+            } catch (Throwable t) {
+                Log.e("dump " + cn + " gagal", t);
+            }
+        }
         try {
             Class<?> sl = Class.forName("com.pairip.StartupLauncher", true, cl);
             Method m = sl.getDeclaredMethod("launch");
@@ -230,8 +285,13 @@ public final class MinecraftLoader {
             m.invoke(null);
             Log.i("StartupLauncher.launch() selesai");
         } catch (Throwable t) {
-            Throwable c = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
-            Log.e("StartupLauncher.launch gagal", c);
+            Throwable e = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+            Log.e("StartupLauncher.launch gagal", e);
+            for (Throwable x = e; x != null; x = x.getCause()) {
+                String msg = String.valueOf(x.getMessage());
+                int sp = msg.indexOf(' ');
+                if (x instanceof IOException && sp > 0) findInMcApks(c, msg.substring(0, sp));
+            }
         }
     }
 

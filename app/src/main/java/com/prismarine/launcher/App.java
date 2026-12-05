@@ -29,6 +29,7 @@ public class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Log.init(this, processTag());
+        if (isGame()) MinecraftLoader.addMcAssets(this);
     }
 
     /** "game" untuk proses :game, selain itu "launcher". */
