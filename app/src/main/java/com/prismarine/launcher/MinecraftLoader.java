@@ -328,7 +328,30 @@ public final class MinecraftLoader {
             Method m = sl.getDeclaredMethod("launch");
             m.setAccessible(true);
             Log.i("memanggil StartupLauncher.launch()");
-            m.invoke(null);
+            final boolean[] stop = {false};
+            Thread mapsT = new Thread(() -> {
+                String last = "";
+                while (!stop[0]) {
+                    try {
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        try (InputStream in = new FileInputStream("/proc/self/maps")) {
+                            byte[] b = new byte[16384];
+                            int n;
+                            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+                        }
+                        String cur = bo.toString("UTF-8");
+                        if (!cur.equals(last)) { last = cur; Log.side("maps-last.log", bo.toByteArray()); }
+                        Thread.sleep(8);
+                    } catch (Throwable ignored) { }
+                }
+            }, "maps-snap");
+            mapsT.setDaemon(true);
+            mapsT.start();
+            try {
+                m.invoke(null);
+            } finally {
+                stop[0] = true;
+            }
             Log.i("StartupLauncher.launch() selesai");
         } catch (Throwable t) {
             Throwable e = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;

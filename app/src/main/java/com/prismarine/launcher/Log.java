@@ -140,6 +140,19 @@ public final class Log {
         });
     }
 
+    /** Tulis file sampingan (mis. maps-last.log) ke semua folder log. Dipakai untuk diagnosa crash native. */
+    public static void side(String name, byte[] data) {
+        List<File> dirs = new ArrayList<>();
+        synchronized (LOCK) {
+            for (File f : sinks.keySet()) dirs.add(f.getParentFile());
+        }
+        for (File dir : dirs) {
+            try (FileOutputStream fo = new FileOutputStream(new File(dir, name))) {
+                fo.write(data);
+            } catch (Throwable ignored) { }
+        }
+    }
+
     // ---------------------------------------------------------------- logcat
     /** Simpan isi logcat (termasuk "Fatal signal" dari crash native) ke logcat-last.log. */
     public static void dumpLogcat() {
