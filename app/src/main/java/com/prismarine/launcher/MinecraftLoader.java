@@ -88,6 +88,20 @@ public final class MinecraftLoader {
                     + ". Pastikan Minecraft terinstal dan punya versi " + abi);
         }
 
+        // V0.0.17: salin libpairipcore.so ke folder Download supaya bisa dianalisis (disassembly).
+        try {
+            File pub = new File(android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS), "Prismarine Launcher");
+            pub.mkdirs();
+            File src = new File(out, "libpairipcore.so");
+            if (src.exists()) {
+                copy(new FileInputStream(src), new File(pub, "libpairipcore.so"));
+                Log.i("libpairipcore.so diekspor ke " + pub + " (" + src.length() + " byte)");
+            }
+        } catch (Throwable t) {
+            Log.e("ekspor libpairipcore.so gagal", t);
+        }
+
         File mc = new File(out, "libminecraftpe.so");
         if (!mc.exists()) throw new FileNotFoundException("libminecraftpe.so tidak ada");
         int bits = elfBits(mc);
@@ -272,15 +286,65 @@ public final class MinecraftLoader {
      * membuka hwbinder dll. Dugaan: hwbinder ter-mmap kalau launch() dipanggil terlambat (dari Activity),
      * dan scan memori PairIP crash (SIGBUS) saat membaca mapping itu.
      */
+    /** Strategi PairIP, berganti tiap peluncuran (crash -> peluncuran berikutnya coba strategi lain). */
+    public static int strategy = -1;
+    private static final int[] ORDER = {1, 2, 3, 0};
+    private static final String[] STRAT_NAME = {
+        "S0: loader launcher (cara lama)",
+        "S1: loader ASLI Minecraft (createPackageContext INCLUDE_CODE)",
+        "S2: preload libpairipcore.so lalu loader launcher",
+        "S3: preload libpairipcore.so + loader ASLI Minecraft"};
+
+    private static int pickStrategy(Context c) {
+        try {
+            File pin = new File(c.getFilesDir(), "strategy-pin.txt");
+            if (pin.exists()) {
+                try (BufferedReader r = new BufferedReader(new FileReader(pin))) {
+                    return Integer.parseInt(r.readLine().trim());
+                }
+            }
+            File f = new File(c.getFilesDir(), "strategy-count.txt");
+            int n = 0;
+            if (f.exists()) {
+                try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+                    n = Integer.parseInt(r.readLine().trim());
+                } catch (Throwable ignored) { }
+            }
+            try (FileWriter w = new FileWriter(f)) { w.write(String.valueOf(n + 1)); }
+            return ORDER[n % ORDER.length];
+        } catch (Throwable t) {
+            return 1;
+        }
+    }
+
     public static void earlyPairip(Context base) {
         try {
             Log.init(base, "game");
+            strategy = pickStrategy(base);
+            Log.i("STRATEGI " + strategy + " -> " + STRAT_NAME[strategy]);
             Log.i("earlyPairip: di Application.attachBaseContext, direct=" + (direct != null) + " err=" + directErr);
             if (direct == null) return;
             addMcDex(base, direct);
             logPairip(base);
-            pairipInit(base, direct);
-            Log.i("earlyPairip selesai");
+            ApplicationInfo mi = mcInfo(base);
+            ClassLoader pcl = direct;
+            if (strategy == 1 || strategy == 3) {
+                Context mcCtx = base.createPackageContext(MC_PKG,
+                        Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
+                pcl = mcCtx.getClassLoader();
+                Log.i("loader asli Minecraft: " + pcl);
+            }
+            if (strategy == 2 || strategy == 3) {
+                String so = new File(mi.nativeLibraryDir, "libpairipcore.so").getAbsolutePath();
+                try {
+                    System.load(so);
+                    Log.i("preload OK: " + so);
+                } catch (Throwable t) {
+                    Log.e("preload libpairipcore gagal", t);
+                }
+            }
+            pairipInit(base, pcl);
+            Log.i("earlyPairip selesai (strategi " + strategy + ")");
         } catch (Throwable t) {
             Log.e("earlyPairip gagal", t);
         }
@@ -321,7 +385,9 @@ public final class MinecraftLoader {
         try {
             // Minecraft asli: com.pairip.application.Application memanggil VMRunner.setContext(this).
             // VMRunner mencari APK base lewat context itu, jadi kasih context milik paket Minecraft.
-            Context mcCtx = c.createPackageContext(MC_PKG, Context.CONTEXT_IGNORE_SECURITY);
+            int cf = Context.CONTEXT_IGNORE_SECURITY;
+            if (strategy == 1 || strategy == 3) cf |= Context.CONTEXT_INCLUDE_CODE;
+            Context mcCtx = c.createPackageContext(MC_PKG, cf);
             Class<?> vr = Class.forName("com.pairip.VMRunner", true, cl);
             Method sc = vr.getDeclaredMethod("setContext", Context.class);
             sc.setAccessible(true);
