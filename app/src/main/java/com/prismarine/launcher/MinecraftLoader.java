@@ -287,6 +287,39 @@ public final class MinecraftLoader {
             sc.invoke(null, mcCtx);
             Log.i("VMRunner.setContext OK, codePath=" + mcCtx.getPackageCodePath()
                     + " pkg=" + mcCtx.getPackageName());
+            // V0.0.12: paksa field apkPath ke base.apk Minecraft, lalu cek apa yang dilihat VMRunner.
+            try {
+                Field ap = vr.getDeclaredField("apkPath");
+                ap.setAccessible(true);
+                Log.i("VMRunner.apkPath sebelum=" + ap.get(null));
+                ap.set(null, mcCtx.getPackageCodePath());
+                Log.i("VMRunner.apkPath sesudah=" + ap.get(null));
+            } catch (Throwable t) {
+                Log.e("set VMRunner.apkPath gagal", t);
+            }
+            try {
+                Field vc = vr.getDeclaredField("versionCode");
+                vc.setAccessible(true);
+                Log.i("VMRunner.versionCode=" + vc.get(null));
+            } catch (Throwable t) {
+                Log.e("baca versionCode gagal", t);
+            }
+            for (String mn : new String[]{"getApkFromContextPath", "openBaseApk"}) {
+                try {
+                    Method dm = vr.getDeclaredMethod(mn);
+                    dm.setAccessible(true);
+                    Object zf = dm.invoke(null);
+                    String nm = zf instanceof ZipFile ? ((ZipFile) zf).getName() : String.valueOf(zf);
+                    Log.i("VMRunner." + mn + "() -> " + nm);
+                    if (zf instanceof ZipFile) {
+                        Log.i("  entry svqqPIdVwNQQSLMu di zip itu: "
+                                + (((ZipFile) zf).getEntry("assets/svqqPIdVwNQQSLMu") != null));
+                    }
+                } catch (Throwable t) {
+                    Throwable e = t instanceof InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+                    Log.e("VMRunner." + mn + " gagal", e);
+                }
+            }
         } catch (Throwable t) {
             Log.e("VMRunner.setContext gagal", t);
         }
