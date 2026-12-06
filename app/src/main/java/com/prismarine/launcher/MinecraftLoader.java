@@ -230,9 +230,11 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub pairipcore gagal (lanjut saja)", t);
         }
-        // V0.0.40: load stub libmaesdk sebelum preload dependencies supaya linker
-        // tidak eksekusi constructor asli libmaesdk.so yang crash dengan SIGILL
-        // (instruksi ARMv7 tidak didukung prosesor Samsung A13 / Helio G85).
+        // V0.0.43: load libmaesdk.so (prebuilt patched binary) sebelum preload dependencies.
+        // Binary asli dari MC di-patch: .init_array + .fini_array di-zero-out dan fungsi
+        // INIT di-nop supaya constructor tidak jalan (cegah SIGILL), tapi semua symbol
+        // (termasuk _ZTVN9Microsoft12Applications6Events16DebugEventSourceE dll.) tetap
+        // tersedia sehingga libminecraftpe.so bisa resolve symbol saat di-load langsung.
         try {
             String stubDir = c.getApplicationInfo().nativeLibraryDir;
             File stub = new File(stubDir, "libmaesdk.so");

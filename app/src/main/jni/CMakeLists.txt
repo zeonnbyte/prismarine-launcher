@@ -9,10 +9,7 @@ target_link_libraries(pairipcore log)
 set_target_properties(pairipcore PROPERTIES
     OUTPUT_NAME "pairipcore")
 
-add_library(maesdk SHARED
-    libmaesdk_stub.c)
-
-target_link_libraries(maesdk log)
-
-set_target_properties(maesdk PROPERTIES
-    OUTPUT_NAME "maesdk")
+# V0.0.43: libmaesdk.so sekarang prebuilt (binary asli dari MC yang di-patch:
+# .init_array + .fini_array di-zero-out, fungsi INIT di-nop) supaya semua
+# symbol tersedia tanpa constructor jalan.
+# File ada di src/main/jniLibs/armeabi-v7a/libmaesdk.so
