@@ -386,7 +386,7 @@ public final class MinecraftLoader {
         try {
             File pfm = new File(dir, "libPlayFabMultiplayer.so");
             if (pfm.exists()) {
-                File patchedDir = new File(c.getFilesDir(), "mclibs_patched");
+                File patchedDir = new File(c.getFilesDir(), "mclibs_patched52");
                 patchedDir.mkdirs();
                 File patched = stripInitArray(pfm, patchedDir);
                 Log.i("preload libPlayFabMultiplayer.so (patched) dari " + patched);
@@ -401,6 +401,17 @@ public final class MinecraftLoader {
                     Log.i("runCtorsSafe libPlayFabMultiplayer -> " + ok + " constructor berhasil jalan");
                 } catch (Throwable t) {
                     Log.e("runCtorsSafe libPlayFabMultiplayer gagal (lanjut saja)", t);
+                }
+                // V0.0.52: MainActivity.<clinit> memanggil System.loadLibrary("PlayFabMultiplayer").
+                // Tanpa ini findLibrary() mengembalikan lib ASLI di folder MC -> constructor +
+                // JNI_OnLoad jalan lagi -> SIGSEGV 0x001b5780 (crash V0.0.51). Taruh folder salinan
+                // patched di depan native path: path-nya sama dgn yang sudah di-dlopen, constructor
+                // sudah dinetralkan, dan JNI_OnLoad-nya dinetralkan juga oleh stripInitArray().
+                try {
+                    addNativePath(cl, patchedDir);
+                    Log.i("V0.0.52: native path depan += " + patchedDir);
+                } catch (Throwable t) {
+                    Log.e("V0.0.52: addNativePath patched gagal", t);
                 }
             }
         } catch (Throwable t) {
@@ -504,6 +515,26 @@ public final class MinecraftLoader {
                 }
             }
             Log.i("stripInitArray " + src.getName() + ": " + patched + " tag dinetralkan");
+            // V0.0.52: ganti nama simbol "JNI_OnLoad" jadi "JNI_OnLoaX" (panjang sama) di semua
+            // string table, supaya ART (dlsym "JNI_OnLoad") menganggap lib ini tidak punya
+            // JNI_OnLoad dan tidak memanggilnya saat System.loadLibrary(). JNI_OnLoad lib ini
+            // memang yang crash (lihat V0.0.47), dan sebelumnya juga tidak pernah dipanggil.
+            byte[] all = new byte[(int) raf.length()];
+            raf.seek(0);
+            raf.readFully(all);
+            byte[] key = "\0JNI_OnLoad\0".getBytes("ISO-8859-1");
+            int hits = 0;
+            for (int i = 0; i + key.length <= all.length; i++) {
+                boolean m = true;
+                for (int k = 0; k < key.length; k++) if (all[i + k] != key[k]) { m = false; break; }
+                if (m) {
+                    raf.seek(i + key.length - 2);
+                    raf.write('X');
+                    hits++;
+                    i += key.length - 2;
+                }
+            }
+            Log.i("stripInitArray " + src.getName() + ": JNI_OnLoad dinetralkan di " + hits + " tempat");
         }
         dst.setLastModified(src.lastModified());
         return dst;
