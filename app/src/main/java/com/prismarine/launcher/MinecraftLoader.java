@@ -2,7 +2,9 @@ package com.prismarine.launcher;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.os.Build;
 
 import java.io.*;
@@ -421,6 +423,142 @@ public final class MinecraftLoader {
      * startActivity ke Play Store. Intent TIDAK diteruskan (super.startActivity tidak dipanggil)
      * supaya bisa dipastikan dulu apakah ini sumbernya, sebelum benar-benar diblok permanen.
      */
+    /**
+     * Buat proxy PackageManager yang:
+     * 1. getPackageInfo(MC_PKG, GET_SIGNATURES / GET_SIGNING_CERTIFICATES) → return info + signature MC asli
+     * 2. getInstallerPackageName(MC_PKG) → return "com.android.vending" (pura-pura dari Play Store)
+     * Ini mencegah PairIP mendeteksi keystore launcher yang berbeda dari Minecraft asli.
+     */
+    private static PackageManager spoofPm(PackageManager real) {
+        return new android.content.pm.PackageManager() {
+            // Dua metode kunci yang di-spoof:
+            @Override
+            public PackageInfo getPackageInfo(String packageName, int flags)
+                    throws NameNotFoundException {
+                PackageInfo pi = real.getPackageInfo(packageName, flags);
+                if (MC_PKG.equals(packageName)) {
+                    // Ambil signature dari MC asli, lalu pasang ke info paket ini
+                    int sigFlag = 0;
+                    try {
+                        // GET_SIGNATURES = 64 (deprecated tapi masih jalan di semua versi)
+                        sigFlag = android.content.pm.PackageManager.class
+                                .getField("GET_SIGNATURES").getInt(null);
+                    } catch (Throwable ignored) { sigFlag = 64; }
+                    if ((flags & sigFlag) != 0) {
+                        try {
+                            PackageInfo mcPi = real.getPackageInfo(MC_PKG, sigFlag);
+                            pi.signatures = mcPi.signatures;
+                        } catch (Throwable ignored) { }
+                    }
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        try {
+                            int scFlag = android.content.pm.PackageManager.class
+                                    .getField("GET_SIGNING_CERTIFICATES").getInt(null);
+                            if ((flags & scFlag) != 0) {
+                                try {
+                                    PackageInfo mcPi = real.getPackageInfo(MC_PKG, scFlag);
+                                    // Copy signingInfo via reflection (field signingInfo, API 28+)
+                                    java.lang.reflect.Field sf = PackageInfo.class.getField("signingInfo");
+                                    sf.set(pi, sf.get(mcPi));
+                                } catch (Throwable ignored) { }
+                            }
+                        } catch (Throwable ignored) { }
+                    }
+                }
+                return pi;
+            }
+            @Override
+            public String getInstallerPackageName(String packageName) {
+                if (MC_PKG.equals(packageName)) return "com.android.vending";
+                return real.getInstallerPackageName(packageName);
+            }
+
+            // Delegasikan semua metode lainnya ke PackageManager real:
+            @Override public android.content.pm.PackageInfo getPackageInfo(android.content.pm.VersionedPackage p, int f) throws NameNotFoundException { return real.getPackageInfo(p, f); }
+            @Override public String[] currentToCanonicalPackageNames(String[] n) { return real.currentToCanonicalPackageNames(n); }
+            @Override public String[] canonicalToCurrentPackageNames(String[] n) { return real.canonicalToCurrentPackageNames(n); }
+            @Override public android.content.Intent getLaunchIntentForPackage(String p) { return real.getLaunchIntentForPackage(p); }
+            @Override public android.content.Intent getLeanbackLaunchIntentForPackage(String p) { return real.getLeanbackLaunchIntentForPackage(p); }
+            @Override public int[] getPackageGids(String p) throws NameNotFoundException { return real.getPackageGids(p); }
+            @Override public int[] getPackageGids(String p, int f) throws NameNotFoundException { return real.getPackageGids(p, f); }
+            @Override public int getPackageUid(String p, int f) throws NameNotFoundException { return real.getPackageUid(p, f); }
+            @Override public android.content.pm.PermissionInfo getPermissionInfo(String n, int f) throws NameNotFoundException { return real.getPermissionInfo(n, f); }
+            @Override public java.util.List<android.content.pm.PermissionInfo> queryPermissionsByGroup(String g, int f) throws NameNotFoundException { return real.queryPermissionsByGroup(g, f); }
+            @Override public android.content.pm.PermissionGroupInfo getPermissionGroupInfo(String n, int f) throws NameNotFoundException { return real.getPermissionGroupInfo(n, f); }
+            @Override public java.util.List<android.content.pm.PermissionGroupInfo> getAllPermissionGroups(int f) { return real.getAllPermissionGroups(f); }
+            @Override public ApplicationInfo getApplicationInfo(String p, int f) throws NameNotFoundException { return real.getApplicationInfo(p, f); }
+            @Override public android.content.pm.ActivityInfo getActivityInfo(android.content.ComponentName c, int f) throws NameNotFoundException { return real.getActivityInfo(c, f); }
+            @Override public android.content.pm.ActivityInfo getReceiverInfo(android.content.ComponentName c, int f) throws NameNotFoundException { return real.getReceiverInfo(c, f); }
+            @Override public android.content.pm.ServiceInfo getServiceInfo(android.content.ComponentName c, int f) throws NameNotFoundException { return real.getServiceInfo(c, f); }
+            @Override public android.content.pm.ProviderInfo getProviderInfo(android.content.ComponentName c, int f) throws NameNotFoundException { return real.getProviderInfo(c, f); }
+            @Override public java.util.List<PackageInfo> getInstalledPackages(int f) { return real.getInstalledPackages(f); }
+            @Override public java.util.List<PackageInfo> getPackagesHoldingPermissions(String[] p, int f) { return real.getPackagesHoldingPermissions(p, f); }
+            @Override public int checkPermission(String perm, String pkg) { return real.checkPermission(perm, pkg); }
+            @Override public boolean isPermissionRevokedByPolicy(String perm, String pkg) { return real.isPermissionRevokedByPolicy(perm, pkg); }
+            @Override public boolean addPermission(android.content.pm.PermissionInfo info) { return real.addPermission(info); }
+            @Override public boolean addPermissionAsync(android.content.pm.PermissionInfo info) { return real.addPermissionAsync(info); }
+            @Override public void removePermission(String name) { real.removePermission(name); }
+            @Override public int checkSignatures(String p1, String p2) { return real.checkSignatures(p1, p2); }
+            @Override public int checkSignatures(int u1, int u2) { return real.checkSignatures(u1, u2); }
+            @Override public String[] getPackagesForUid(int uid) { return real.getPackagesForUid(uid); }
+            @Override public String getNameForUid(int uid) { return real.getNameForUid(uid); }
+            @Override public java.util.List<android.content.pm.ApplicationInfo> getInstalledApplications(int f) { return real.getInstalledApplications(f); }
+            @Override public boolean isInstantApp() { return real.isInstantApp(); }
+            @Override public boolean isInstantApp(String p) { return real.isInstantApp(p); }
+            @Override public int getInstantAppCookieMaxBytes() { return real.getInstantAppCookieMaxBytes(); }
+            @Override public byte[] getInstantAppCookie() { return real.getInstantAppCookie(); }
+            @Override public void clearInstantAppCookie() { real.clearInstantAppCookie(); }
+            @Override public void updateInstantAppCookie(byte[] c) { real.updateInstantAppCookie(c); }
+            @Override public String[] getSystemSharedLibraryNames() { return real.getSystemSharedLibraryNames(); }
+            @Override public java.util.List<android.content.pm.SharedLibraryInfo> getSharedLibraries(int f) { return real.getSharedLibraries(f); }
+            @Override public android.content.pm.ChangedPackages getChangedPackages(int seq) { return real.getChangedPackages(seq); }
+            @Override public android.content.pm.FeatureInfo[] getSystemAvailableFeatures() { return real.getSystemAvailableFeatures(); }
+            @Override public boolean hasSystemFeature(String f) { return real.hasSystemFeature(f); }
+            @Override public boolean hasSystemFeature(String f, int v) { return real.hasSystemFeature(f, v); }
+            @Override public android.content.pm.ResolveInfo resolveActivity(android.content.Intent i, int f) { return real.resolveActivity(i, f); }
+            @Override public java.util.List<android.content.pm.ResolveInfo> queryIntentActivities(android.content.Intent i, int f) { return real.queryIntentActivities(i, f); }
+            @Override public java.util.List<android.content.pm.ResolveInfo> queryIntentActivityOptions(android.content.ComponentName c, android.content.Intent[] s, android.content.Intent i, int f) { return real.queryIntentActivityOptions(c, s, i, f); }
+            @Override public java.util.List<android.content.pm.ResolveInfo> queryBroadcastReceivers(android.content.Intent i, int f) { return real.queryBroadcastReceivers(i, f); }
+            @Override public android.content.pm.ResolveInfo resolveService(android.content.Intent i, int f) { return real.resolveService(i, f); }
+            @Override public java.util.List<android.content.pm.ResolveInfo> queryIntentServices(android.content.Intent i, int f) { return real.queryIntentServices(i, f); }
+            @Override public java.util.List<android.content.pm.ResolveInfo> queryIntentContentProviders(android.content.Intent i, int f) { return real.queryIntentContentProviders(i, f); }
+            @Override public android.content.pm.ProviderInfo resolveContentProvider(String n, int f) { return real.resolveContentProvider(n, f); }
+            @Override public java.util.List<android.content.pm.ProviderInfo> queryContentProviders(String proc, int uid, int f) { return real.queryContentProviders(proc, uid, f); }
+            @Override public android.content.pm.InstrumentationInfo getInstrumentationInfo(android.content.ComponentName c, int f) throws NameNotFoundException { return real.getInstrumentationInfo(c, f); }
+            @Override public java.util.List<android.content.pm.InstrumentationInfo> queryInstrumentation(String tp, int f) { return real.queryInstrumentation(tp, f); }
+            @Override public android.graphics.drawable.Drawable getDrawable(String p, int i, ApplicationInfo a) { return real.getDrawable(p, i, a); }
+            @Override public android.graphics.drawable.Drawable getActivityIcon(android.content.ComponentName c) throws NameNotFoundException { return real.getActivityIcon(c); }
+            @Override public android.graphics.drawable.Drawable getActivityIcon(android.content.Intent i) throws NameNotFoundException { return real.getActivityIcon(i); }
+            @Override public android.graphics.drawable.Drawable getActivityBanner(android.content.ComponentName c) throws NameNotFoundException { return real.getActivityBanner(c); }
+            @Override public android.graphics.drawable.Drawable getActivityBanner(android.content.Intent i) throws NameNotFoundException { return real.getActivityBanner(i); }
+            @Override public android.graphics.drawable.Drawable getDefaultActivityIcon() { return real.getDefaultActivityIcon(); }
+            @Override public android.graphics.drawable.Drawable getApplicationIcon(ApplicationInfo i) { return real.getApplicationIcon(i); }
+            @Override public android.graphics.drawable.Drawable getApplicationIcon(String p) throws NameNotFoundException { return real.getApplicationIcon(p); }
+            @Override public android.graphics.drawable.Drawable getApplicationBanner(ApplicationInfo i) { return real.getApplicationBanner(i); }
+            @Override public android.graphics.drawable.Drawable getApplicationBanner(String p) throws NameNotFoundException { return real.getApplicationBanner(p); }
+            @Override public android.graphics.drawable.Drawable getActivityLogo(android.content.ComponentName c) throws NameNotFoundException { return real.getActivityLogo(c); }
+            @Override public android.graphics.drawable.Drawable getActivityLogo(android.content.Intent i) throws NameNotFoundException { return real.getActivityLogo(i); }
+            @Override public android.graphics.drawable.Drawable getApplicationLogo(ApplicationInfo i) { return real.getApplicationLogo(i); }
+            @Override public android.graphics.drawable.Drawable getApplicationLogo(String p) throws NameNotFoundException { return real.getApplicationLogo(p); }
+            @Override public android.graphics.drawable.Drawable getUserBadgedIcon(android.graphics.drawable.Drawable d, android.os.UserHandle u) { return real.getUserBadgedIcon(d, u); }
+            @Override public android.graphics.drawable.Drawable getUserBadgedDrawableForDensity(android.graphics.drawable.Drawable d, android.os.UserHandle u, android.graphics.Rect r, int den) { return real.getUserBadgedDrawableForDensity(d, u, r, den); }
+            @Override public CharSequence getUserBadgedLabel(CharSequence l, android.os.UserHandle u) { return real.getUserBadgedLabel(l, u); }
+            @Override public CharSequence getText(String p, int i, ApplicationInfo a) { return real.getText(p, i, a); }
+            @Override public android.content.res.XmlResourceParser getXml(String p, int i, ApplicationInfo a) { return real.getXml(p, i, a); }
+            @Override public CharSequence getApplicationLabel(ApplicationInfo i) { return real.getApplicationLabel(i); }
+            @Override public android.graphics.drawable.Drawable loadItemIcon(android.content.pm.PackageItemInfo i, ApplicationInfo a) { return real.loadItemIcon(i, a); }
+            @Override public android.graphics.drawable.Drawable loadUnbadgedItemIcon(android.content.pm.PackageItemInfo i, ApplicationInfo a) { return real.loadUnbadgedItemIcon(i, a); }
+            @Override public android.content.res.Resources getResourcesForActivity(android.content.ComponentName c) throws NameNotFoundException { return real.getResourcesForActivity(c); }
+            @Override public android.content.res.Resources getResourcesForApplication(ApplicationInfo a) throws NameNotFoundException { return real.getResourcesForApplication(a); }
+            @Override public android.content.res.Resources getResourcesForApplication(String p) throws NameNotFoundException { return real.getResourcesForApplication(p); }
+            @Override public void verifyPendingInstall(int id, int rc) { real.verifyPendingInstall(id, rc); }
+            @Override public void extendVerificationTimeout(int id, int action, long ms) { real.extendVerificationTimeout(id, action, ms); }
+            @Override public void setInstallerPackageName(String tp, String ip) { real.setInstallerPackageName(tp, ip); }
+            @Override public void deletePackage(String p, android.content.pm.IPackageDeleteObserver o, int f) { real.deletePackage(p, o, f); }
+            @Override public android.content.res.Resources getResourcesForApplication(String p, android.os.Bundle opts) throws NameNotFoundException { return real.getResourcesForApplication(p, opts); }
+        };
+    }
+
     private static Context spyContext(Context base) {
         return new android.content.ContextWrapper(base) {
             @Override public String getPackageName() {
@@ -433,6 +571,9 @@ public final class MinecraftLoader {
             @Override public String getPackageCodePath() {
                 try { return getPackageManager().getApplicationInfo(MC_PKG, 0).sourceDir; }
                 catch (Throwable t) { return super.getPackageCodePath(); }
+            }
+            @Override public PackageManager getPackageManager() {
+                return spoofPm(super.getPackageManager());
             }
             @Override public void startActivity(android.content.Intent intent) {
                 Log.e("!!! PAIRIP memanggil startActivity: " + intent

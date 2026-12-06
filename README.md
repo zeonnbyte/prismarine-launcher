@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.23
+# Prismarine Launcher V0.0.27
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -17,7 +17,19 @@ gh secret set KEYSTORE_PASSWORD -R USER/REPO -b "PASSWORD_KAMU"
 gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
-Hasil build otomatis muncul di tab Releases (tag V0.0.23).
+Hasil build otomatis muncul di tab Releases (tag V0.0.27).
+
+## V0.0.27: spoof signature PackageManager
+Ditambahkan `spoofPm()` di MinecraftLoader.java — proxy `PackageManager` yang
+di-inject ke `spyContext()`. Sekarang setiap kali pairip memanggil
+`getPackageInfo(MC_PKG, GET_SIGNATURES / GET_SIGNING_CERTIFICATES)`, launcher
+mengembalikan signature dari Minecraft asli (bukan signature keystore launcher
+sendiri). `getInstallerPackageName(MC_PKG)` juga di-spoof ke
+`"com.android.vending"`.
+
+Root cause sebelumnya: pairip baca signature launcher (keystore beda) →
+trigger license check ke Play Store → timeout 30 detik → load libminecraftpe
+→ pairip native crash SIGSEGV di strlen (libpairipcore.so).
 
 ## V0.0.23: diagnosa redirect Play Store
 Ditambahkan `spyContext()` di MinecraftLoader.java yang membungkus `mcCtx`
@@ -26,18 +38,6 @@ dan ke `VMRunner.setContext()`. Setiap panggilan `startActivity` /
 `startActivity(opts)` / `startService` dari context itu akan DICATAT ke log
 (dengan stack trace pemanggil) TAPI TIDAK diteruskan (tidak benar-benar
 membuka Play Store).
-
-Cara pakai: install build ini, coba jalankan Minecraft lewat launcher seperti
-biasa, lalu buka log (tombol "Lihat log" / "Salin log" di LauncherActivity).
-Cari baris yang diawali `!!! PAIRIP memanggil`.
-
-- Kalau baris itu MUNCUL di log -> sumbernya kepanggil lewat context ini (Java
-  Pairip, attachBaseContext/onCreate/VMRunner job), dan Play Store seharusnya
-  TIDAK kebuka lagi di build ini (karena sengaja tidak diteruskan). Stack
-  trace di baris itu kasih tahu persis method mana yang manggil.
-- Kalau Play Store MASIH kebuka padahal baris itu TIDAK ADA di log -> berarti
-  panggilannya dari native code (libpairipcore.so lewat JNI langsung ke
-  Activity lain), bukan lewat context yang kita kontrol di sini.
 
 ## Log (debug crash)
 Launcher menulis log ke:
