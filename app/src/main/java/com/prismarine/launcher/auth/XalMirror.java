@@ -11,6 +11,20 @@ import java.nio.charset.StandardCharsets;
 public final class XalMirror {
     private XalMirror() { }
 
+    /** V0.0.81: hapus salinan Xal.* di filesDir hasil V0.0.79 supaya state sama seperti V0.0.77. */
+    public static void clean(Context ctx) {
+        try {
+            File[] fs = ctx.getFilesDir().listFiles();
+            int n = 0;
+            if (fs != null) for (File f : fs) {
+                if (f.isFile() && f.getName().startsWith("Xal.") && f.delete()) n++;
+            }
+            com.prismarine.launcher.Log.i("XalMirror: " + n + " file Xal.* dihapus dari " + ctx.getFilesDir());
+        } catch (Throwable t) {
+            com.prismarine.launcher.Log.e("XalMirror clean gagal", t);
+        }
+    }
+
     public static void sync(Context ctx) {
         try {
             MsftAccountStore.MsftAccount a = MsftAccountStore.getActive(ctx);

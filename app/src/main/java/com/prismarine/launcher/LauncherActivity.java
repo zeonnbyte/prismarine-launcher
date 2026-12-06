@@ -87,7 +87,7 @@ public class LauncherActivity extends Activity {
 
                     File dir = MinecraftLoader.extract(this);
                     LauncherManagedLogin.enable(this);
-                    XalMirror.sync(this);
+                    XalMirror.clean(this);   // V0.0.81: sync dimatikan (tes crash sejak V0.0.79)
                     Log.i("extract OK -> " + dir);
                     runOnUiThread(() -> {
                         play.setEnabled(true);
