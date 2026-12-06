@@ -182,6 +182,7 @@ public final class Log {
                     } catch (Throwable ignored) { }
                 }
                 String crash = extractCrash(new String(data, "UTF-8"));
+                crash = crash + exportCrashDumps(dirs);
                 for (File dir : dirs) {
                     try (FileOutputStream fo = new FileOutputStream(new File(dir, "crash-last.log"))) {
                         fo.write(crash.getBytes("UTF-8"));
@@ -192,6 +193,79 @@ public final class Log {
                 e("dump logcat gagal", t);
             }
         }, "logcat-dump").start();
+    }
+
+    /**
+     * V0.0.80: Breakpad di Minecraft menangkap sinyal sendiri, jadi logcat tidak punya "Fatal signal".
+     * Salin dump terbaru dari <data>/crash ke folder log dan baca sinyal + modul penyebabnya.
+     */
+    private static String exportCrashDumps(List<File> dirs) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            if (app == null) return "";
+            File cdir = new File(app.getApplicationInfo().dataDir, "crash");
+            File[] fs = cdir.listFiles((d, n) -> n.endsWith(".dmp"));
+            if (fs == null || fs.length == 0) return "";
+            Arrays.sort(fs, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (int k = 0; k < Math.min(fs.length, 3); k++) {
+                File f = fs[k];
+                byte[] d = new byte[(int) Math.min(f.length(), 64L * 1024 * 1024)];
+                try (DataInputStream in = new DataInputStream(new FileInputStream(f))) { in.readFully(d); }
+                for (File dir : dirs) {
+                    try (FileOutputStream fo = new FileOutputStream(new File(dir, "crash-" + f.getName()))) {
+                        fo.write(d);
+                    } catch (Throwable ignored) { }
+                }
+                sb.append("\n== dump ").append(f.getName()).append(" (")
+                  .append(new SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(new Date(f.lastModified())))
+                  .append(", ").append(f.length()).append(" byte) ==\n").append(parseMinidump(d));
+            }
+        } catch (Throwable t) {
+            sb.append("\n(export dump gagal: ").append(t).append(")\n");
+        }
+        return sb.toString();
+    }
+
+    private static int le32(byte[] b, int o) {
+        return (b[o] & 255) | (b[o + 1] & 255) << 8 | (b[o + 2] & 255) << 16 | (b[o + 3] & 255) << 24;
+    }
+    private static long le64(byte[] b, int o) {
+        return (le32(b, o) & 0xffffffffL) | ((long) le32(b, o + 4) << 32);
+    }
+
+    /** Parser minidump minimal: sinyal, alamat crash, dan modul yang memuat alamat itu. */
+    private static String parseMinidump(byte[] b) {
+        try {
+            if (b.length < 32 || le32(b, 0) != 0x504d444d) return "(bukan minidump)\n";
+            int n = le32(b, 8), dir = le32(b, 12);
+            long code = -1, addr = 0; int excTid = 0;
+            int modRva = -1;
+            for (int i = 0; i < n; i++) {
+                int e = dir + i * 12;
+                int type = le32(b, e), rva = le32(b, e + 8);
+                if (type == 6) { excTid = le32(b, rva); code = le32(b, rva + 8) & 0xffffffffL; addr = le64(b, rva + 24); }
+                if (type == 4) modRva = rva;
+            }
+            StringBuilder sb = new StringBuilder();
+            sb.append("sinyal/kode=").append(code).append(" (11=SIGSEGV, 6=SIGABRT, 7=SIGBUS, 4=SIGILL)")
+              .append(" thread=").append(excTid).append(" alamat=0x").append(Long.toHexString(addr)).append('\n');
+            if (modRva > 0) {
+                int cnt = le32(b, modRva);
+                for (int i = 0; i < cnt; i++) {
+                    int m = modRva + 4 + i * 108;
+                    long base = le64(b, m); long size = le32(b, m + 8) & 0xffffffffL;
+                    if (addr >= base && addr < base + size) {
+                        int nr = le32(b, m + 20); int len = le32(b, nr);
+                        String name = new String(b, nr + 4, len, "UTF-16LE");
+                        sb.append("modul=").append(name).append(" offset=0x")
+                          .append(Long.toHexString(addr - base)).append('\n');
+                    }
+                }
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "(parse dump gagal: " + t + ")\n";
+        }
     }
 
     /** Ambil crash native terakhir: baris "Fatal signal" + semua baris tag DEBUG (backtrace). */
