@@ -1,11 +1,4 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url 'https://jitpack.io' }
-        maven { url 'https://maven.lenni0451.net/releases' }
-    }
-}
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "PrismarineLauncher"
 include ":app"
