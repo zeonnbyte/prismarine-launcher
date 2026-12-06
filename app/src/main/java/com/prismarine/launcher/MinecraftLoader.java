@@ -230,7 +230,8 @@ public final class MinecraftLoader {
         ElfInfo info = ElfInfo.read(f);
         if (info == null) return;
         for (String dep : info.needed) preloadNeeded(cl, dir, dep, done, depth + 1);
-        if (name.equals("libminecraftpe.so") || name.equals("libpairipcore.so")) return;
+        if (name.equals("libminecraftpe.so") || name.equals("libpairipcore.so")
+                || name.equals("libPlayFabMultiplayer.so")) return;
         try {
             Log.i("preload dependensi: " + name);
             nativeLoadFrom(cl, f.getAbsolutePath());

@@ -8,8 +8,8 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 21
         targetSdk 28
-        versionCode 25
-        versionName '0.0.25'
+        versionCode 26
+        versionName '0.0.26'
         // Launcher murni Java: tidak ada .so sendiri, jadi otomatis jalan di 32-bit & 64-bit.
     }
 
