@@ -230,6 +230,22 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub pairipcore gagal (lanjut saja)", t);
         }
+        // V0.0.40: load stub libmaesdk sebelum preload dependencies supaya linker
+        // tidak eksekusi constructor asli libmaesdk.so yang crash dengan SIGILL
+        // (instruksi ARMv7 tidak didukung prosesor Samsung A13 / Helio G85).
+        try {
+            String stubDir = c.getApplicationInfo().nativeLibraryDir;
+            File stub = new File(stubDir, "libmaesdk.so");
+            if (stub.exists()) {
+                Log.i("load stub maesdk dari " + stub);
+                nativeLoadFrom(cl, stub.getAbsolutePath());
+                Log.i("OK: libmaesdk.so (stub)");
+            } else {
+                Log.i("stub maesdk tidak ada di " + stubDir + ", skip");
+            }
+        } catch (Throwable t) {
+            Log.e("load stub maesdk gagal (lanjut saja)", t);
+        }
         // V0.0.39: preload semua dependency via ELF DT_NEEDED traversal (post-order)
         // supaya setiap constructor jalan setelah semua depnya siap.
         // Ini meniru cara MC asli di-load oleh Android linker.

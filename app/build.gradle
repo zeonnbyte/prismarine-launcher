@@ -8,8 +8,8 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 21
         targetSdk 28
-        versionCode 39
-        versionName '0.0.39'
+        versionCode 40
+        versionName '0.0.40'
         ndk {
             abiFilters 'armeabi-v7a'
         }
@@ -28,7 +28,8 @@ android {
 
     packagingOptions {
         jniLibs {
-            pickFirsts += ['lib/armeabi-v7a/libpairipcore.so']
+            pickFirsts += ['lib/armeabi-v7a/libpairipcore.so',
+                           'lib/armeabi-v7a/libmaesdk.so']
         }
     }
 
