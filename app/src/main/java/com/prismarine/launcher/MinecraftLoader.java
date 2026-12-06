@@ -1252,8 +1252,10 @@ public final class MinecraftLoader {
      * com.mojang.minecraftpe.* lewat JNI (FindClass); tanpa ini JNI_OnLoad gagal.
      */
     /**
-     * V0.0.58: inject classes3.dex yang sudah dipatch ke classloader,
-     * dipanggil langsung di prepareGame supaya selalu jalan terlepas dari pairipDone/unified.
+     * V0.0.61: inject classes3.dex yang sudah dipatch ke DEPAN classloader,
+     * supaya ART pakai versi patched sebelum dex MC asli di-resolve.
+     * addDexPath selalu append ke belakang; kita manipulasi dexElements array langsung
+     * supaya patched dex menang terlepas dari urutan classloading.
      */
     public static void injectPatchedDex(Context c, ClassLoader cl) {
         try {
@@ -1275,24 +1277,37 @@ public final class MinecraftLoader {
                     Log.i("patched dex sudah ada: " + patchedDex);
                 }
             }
-            Field plF = Class.forName("dalvik.system.BaseDexClassLoader").getDeclaredField("pathList");
+
+            // Buat DexClassLoader sementara untuk load patched dex ke dexElements-nya sendiri
+            dalvik.system.DexClassLoader tempCl = new dalvik.system.DexClassLoader(
+                patchedDex.getAbsolutePath(),
+                patchedDir.getAbsolutePath(),
+                null,
+                cl.getParent() != null ? cl.getParent() : cl
+            );
+
+            // Ambil pathList dan dexElements dari kedua classloader
+            Field plF = Class.forName("dalvik.system.BaseDexClassLoader")
+                            .getDeclaredField("pathList");
             plF.setAccessible(true);
-            Object pathList = plF.get(cl);
-            boolean done = false;
-            for (Method m : pathList.getClass().getDeclaredMethods()) {
-                if (!m.getName().equals("addDexPath")) continue;
-                Class<?>[] pt = m.getParameterTypes();
-                m.setAccessible(true);
-                if (pt.length == 2) {
-                    m.invoke(pathList, patchedDex.getAbsolutePath(), null);
-                    done = true;
-                } else if (pt.length == 3) {
-                    m.invoke(pathList, patchedDex.getAbsolutePath(), null, Boolean.FALSE);
-                    done = true;
-                }
-                if (done) break;
-            }
-            Log.i("injectPatchedDex: " + (done ? "OK" : "addDexPath tidak ketemu"));
+            Object patchedPathList = plF.get(tempCl);
+            Object targetPathList  = plF.get(cl);
+
+            Field deF = patchedPathList.getClass().getDeclaredField("dexElements");
+            deF.setAccessible(true);
+            Object[] patchedElems = (Object[]) deF.get(patchedPathList);
+            Object[] targetElems  = (Object[]) deF.get(targetPathList);
+
+            // Gabung: patched dulu di depan, lalu elemen asli
+            Object[] combined = (Object[]) java.lang.reflect.Array.newInstance(
+                targetElems.getClass().getComponentType(),
+                patchedElems.length + targetElems.length
+            );
+            System.arraycopy(patchedElems, 0, combined, 0, patchedElems.length);
+            System.arraycopy(targetElems,  0, combined, patchedElems.length, targetElems.length);
+            deF.set(targetPathList, combined);
+
+            Log.i("injectPatchedDex: OK (inject ke DEPAN, " + patchedElems.length + " elemen)");
         } catch (Throwable t) {
             Log.e("injectPatchedDex gagal (lanjut tanpa patch)", t);
         }
