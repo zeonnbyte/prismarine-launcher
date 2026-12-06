@@ -575,10 +575,16 @@ public final class MinecraftLoader {
                 Log.e("!!! PAIRIP memanggil startActivity: " + intent
                         + " extras=" + (intent.getExtras() != null ? intent.getExtras().toString() : "null"),
                         new Throwable("stack trace pemanggil startActivity"));
+                // V0.0.35: lempar ActivityNotFoundException supaya native executeVM dapat exception
+                // yang expected (bukan silent void return) -> cegah SIGSEGV di strlen.
+                throw new android.content.ActivityNotFoundException(
+                        "Prismarine: play.google.com diblokir");
             }
             @Override public void startActivity(android.content.Intent intent, android.os.Bundle opts) {
                 Log.e("!!! PAIRIP memanggil startActivity(opts): " + intent,
                         new Throwable("stack trace pemanggil startActivity(opts)"));
+                throw new android.content.ActivityNotFoundException(
+                        "Prismarine: play.google.com diblokir (opts)");
             }
             @Override public android.content.ComponentName startService(android.content.Intent intent) {
                 Log.e("!!! PAIRIP memanggil startService: " + intent,
