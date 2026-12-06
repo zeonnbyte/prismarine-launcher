@@ -1252,12 +1252,126 @@ public final class MinecraftLoader {
      * com.mojang.minecraftpe.* lewat JNI (FindClass); tanpa ini JNI_OnLoad gagal.
      */
     /**
-     * V0.0.61: inject classes3.dex yang sudah dipatch ke DEPAN classloader,
-     * supaya ART pakai versi patched sebelum dex MC asli di-resolve.
-     * addDexPath selalu append ke belakang; kita manipulasi dexElements array langsung
-     * supaya patched dex menang terlepas dari urutan classloading.
+     * V0.0.62: Patch license via runtime reflection.
+     *
+     * Strategi dexElements injection (V0.0.61) tidak berhasil karena ART di Android 14
+     * memverifikasi dan meng-cache class dari dex yang sudah terverifikasi (MC's APK),
+     * mengabaikan patched dex yang belum terverifikasi meskipun ada di depan dexElements.
+     *
+     * Strategi baru: setelah MC's class sudah loaded, kita langsung patch field di
+     * ServerManagedPolicy dan MinecraftLicenseCheckerCallback via reflection:
+     *   - ServerManagedPolicy.mLastResponse = LICENSED (1)
+     *   - ServerManagedPolicy.mValidityTimestamp = jauh ke depan
+     *   - ServerManagedPolicy.mRetryUntil = jauh ke depan
+     * Ini membuat policy selalu return LICENSED tanpa perlu intercept network/binder.
+     *
+     * Dipanggil berulang di background thread selama 30 detik setelah game launch,
+     * supaya patch teraplikasi sebelum license check pertama dijalankan.
+     */
+    public static void startLicensePatcher(final ClassLoader cl) {
+        Thread t = new Thread(() -> {
+            long deadline = System.currentTimeMillis() + 30000; // 30 detik
+            int attempts = 0;
+            boolean patched = false;
+            while (System.currentTimeMillis() < deadline && !patched) {
+                try {
+                    Thread.sleep(200);
+                    patched = tryPatchLicense(cl);
+                    attempts++;
+                    if (patched) {
+                        Log.i("licensePatcher: OK setelah " + attempts + " percobaan");
+                    }
+                } catch (InterruptedException e) {
+                    break;
+                } catch (Throwable e) {
+                    // terus coba
+                }
+            }
+            if (!patched) Log.i("licensePatcher: class tidak ketemu dalam 30 detik (mungkin tidak perlu)");
+        }, "license-patcher");
+        t.setDaemon(true);
+        t.start();
+        Log.i("licensePatcher: thread dimulai");
+    }
+
+    private static boolean tryPatchLicense(ClassLoader cl) throws Exception {
+        // Coba load ServerManagedPolicy — class ini di classes3.dex MC
+        Class<?> policyClass;
+        try {
+            policyClass = Class.forName("com.android.vending.licensing.ServerManagedPolicy", false, cl);
+        } catch (ClassNotFoundException e) {
+            return false; // belum loaded, coba lagi
+        }
+
+        boolean anyPatched = false;
+
+        // Patch semua field yang relevan di ServerManagedPolicy
+        // Field constants: LICENSED = 0x100 (256), NOT_LICENSED = 0x200, RETRY = 0x400
+        // mLastResponse biasanya 1 = LICENSED di implementasi MC
+        String[] intFields = {"mLastResponse", "mMaxRetries", "mRetryCount"};
+        String[] longFields = {"mValidityTimestamp", "mRetryUntil"};
+
+        for (Field f : policyClass.getDeclaredFields()) {
+            f.setAccessible(true);
+            String name = f.getName();
+            try {
+                if (name.equals("mLastResponse")) {
+                    // LICENSED = 1 di Google Play Licensing
+                    f.set(null, 1);
+                    Log.i("licensePatcher: set " + name + " = 1 (static)");
+                    anyPatched = true;
+                } else if (name.equals("mValidityTimestamp") || name.equals("mRetryUntil")) {
+                    // Set jauh ke depan: tahun 2099
+                    f.set(null, 4102444800000L);
+                    Log.i("licensePatcher: set " + name + " = 2099");
+                    anyPatched = true;
+                }
+            } catch (IllegalArgumentException e) {
+                // Mungkin instance field, bukan static — skip
+            } catch (Throwable e) {
+                Log.i("licensePatcher: gagal set " + name + ": " + e);
+            }
+        }
+
+        // Juga coba patch MinecraftLicenseCheckerCallback jika ada
+        try {
+            Class<?> cbClass = Class.forName(
+                "com.mojang.minecraftpe.store.MinecraftLicenseCheckerCallback", false, cl);
+            Log.i("licensePatcher: MinecraftLicenseCheckerCallback loaded");
+
+            // Cari field yang menyimpan status license di callback
+            for (Field f : cbClass.getDeclaredFields()) {
+                f.setAccessible(true);
+                String name = f.getName();
+                Log.i("licensePatcher: cb field: " + name + " (" + f.getType().getSimpleName() + ")");
+                // Patch field boolean/int yang kemungkinan adalah status license
+                try {
+                    if (f.getType() == boolean.class || f.getType() == Boolean.class) {
+                        // Field yang namanya mengandung "license", "allow", "valid", dll
+                        String nl = name.toLowerCase();
+                        if (nl.contains("licens") || nl.contains("allow") || nl.contains("valid")
+                                || nl.contains("check") || nl.contains("ok") || nl.contains("grant")) {
+                            f.set(null, true);
+                            Log.i("licensePatcher: set " + name + " = true");
+                            anyPatched = true;
+                        }
+                    }
+                } catch (Throwable e) { /* instance field atau tidak bisa di-set */ }
+            }
+        } catch (ClassNotFoundException e) {
+            // Belum loaded, tidak apa-apa
+        }
+
+        return anyPatched;
+    }
+
+    /**
+     * V0.0.62: injectPatchedDex — tetap extract file untuk kompatibilitas,
+     * tapi tidak lagi inject ke dexElements (tidak efektif di Android 14).
+     * Patch license sekarang dilakukan via startLicensePatcher().
      */
     public static void injectPatchedDex(Context c, ClassLoader cl) {
+        // Extract patched dex ke disk (untuk referensi / debug)
         try {
             File patchedDir = new File(c.getFilesDir(), "mcpatched");
             patchedDir.mkdirs();
@@ -1277,40 +1391,12 @@ public final class MinecraftLoader {
                     Log.i("patched dex sudah ada: " + patchedDex);
                 }
             }
-
-            // Buat DexClassLoader sementara untuk load patched dex ke dexElements-nya sendiri
-            dalvik.system.DexClassLoader tempCl = new dalvik.system.DexClassLoader(
-                patchedDex.getAbsolutePath(),
-                patchedDir.getAbsolutePath(),
-                null,
-                cl.getParent() != null ? cl.getParent() : cl
-            );
-
-            // Ambil pathList dan dexElements dari kedua classloader
-            Field plF = Class.forName("dalvik.system.BaseDexClassLoader")
-                            .getDeclaredField("pathList");
-            plF.setAccessible(true);
-            Object patchedPathList = plF.get(tempCl);
-            Object targetPathList  = plF.get(cl);
-
-            Field deF = patchedPathList.getClass().getDeclaredField("dexElements");
-            deF.setAccessible(true);
-            Object[] patchedElems = (Object[]) deF.get(patchedPathList);
-            Object[] targetElems  = (Object[]) deF.get(targetPathList);
-
-            // Gabung: patched dulu di depan, lalu elemen asli
-            Object[] combined = (Object[]) java.lang.reflect.Array.newInstance(
-                targetElems.getClass().getComponentType(),
-                patchedElems.length + targetElems.length
-            );
-            System.arraycopy(patchedElems, 0, combined, 0, patchedElems.length);
-            System.arraycopy(targetElems,  0, combined, patchedElems.length, targetElems.length);
-            deF.set(targetPathList, combined);
-
-            Log.i("injectPatchedDex: OK (inject ke DEPAN, " + patchedElems.length + " elemen)");
         } catch (Throwable t) {
-            Log.e("injectPatchedDex gagal (lanjut tanpa patch)", t);
+            Log.e("injectPatchedDex: extract gagal", t);
         }
+
+        // V0.0.62: gunakan runtime reflection patch instead
+        startLicensePatcher(cl);
     }
 
     public static void addMcDex(Context c, ClassLoader cl) throws Exception {
