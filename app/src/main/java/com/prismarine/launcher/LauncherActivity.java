@@ -89,6 +89,8 @@ public class LauncherActivity extends Activity {
                     Log.i("extract OK -> " + dir);
                     runOnUiThread(() -> {
                         play.setEnabled(true);
+                        com.prismarine.launcher.Log.i("XAL path: " + new File(getFilesDir(), "xal").getAbsolutePath() + " exists=" + new File(getFilesDir(), "xal").exists());
+                        com.prismarine.launcher.Log.i("XAL path: " + new File(getFilesDir(), "xal").getAbsolutePath() + " exists=" + new File(getFilesDir(), "xal").exists());
                         startActivity(new Intent(this, GameActivity.class));
                     });
                 } catch (Throwable e) {
