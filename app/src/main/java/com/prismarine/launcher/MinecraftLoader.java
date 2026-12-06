@@ -527,15 +527,13 @@ public final class MinecraftLoader {
             @Override public android.content.pm.PermissionGroupInfo getPermissionGroupInfo(String name, int flags) throws NameNotFoundException { return real.getPermissionGroupInfo(name, flags); }
             @Override public java.util.List<android.content.pm.PermissionGroupInfo> getAllPermissionGroups(int flags) { return real.getAllPermissionGroups(flags); }
             @Override public void setApplicationCategoryHint(String packageName, int categoryHint) { real.setApplicationCategoryHint(packageName, categoryHint); }
-            @Override public android.graphics.drawable.Drawable loadItemIcon(android.content.pm.PackageItemInfo itemInfo, android.content.pm.ApplicationInfo appInfo) { return real.loadItemIcon(itemInfo, appInfo); }
-            @Override public android.graphics.drawable.Drawable loadUnbadgedItemIcon(android.content.pm.PackageItemInfo itemInfo, android.content.pm.ApplicationInfo appInfo) { return real.loadUnbadgedItemIcon(itemInfo, appInfo); }
             @Override public boolean isSafeMode() { return real.isSafeMode(); }
+            @Override public boolean canRequestPackageInstalls() { return real.canRequestPackageInstalls(); }
             @Override public void setApplicationEnabledSetting(String packageName, int newState, int flags) { real.setApplicationEnabledSetting(packageName, newState, flags); }
             @Override public int getApplicationEnabledSetting(String packageName) { return real.getApplicationEnabledSetting(packageName); }
             @Override public void setComponentEnabledSetting(android.content.ComponentName componentName, int newState, int flags) { real.setComponentEnabledSetting(componentName, newState, flags); }
             @Override public int getComponentEnabledSetting(android.content.ComponentName componentName) { return real.getComponentEnabledSetting(componentName); }
             @Override public android.content.pm.PackageInfo getPackageInfo(android.content.pm.VersionedPackage versionedPackage, int flags) throws NameNotFoundException { return real.getPackageInfo(versionedPackage, flags); }
-            @Override public String getPackageNameForUid(int uid) { try { java.lang.reflect.Method m = real.getClass().getMethod("getPackageNameForUid", int.class); return (String) m.invoke(real, uid); } catch (Throwable t) { return null; } }
         };
     }
 
