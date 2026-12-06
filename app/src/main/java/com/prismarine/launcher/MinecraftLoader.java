@@ -470,6 +470,7 @@ public final class MinecraftLoader {
                 return real.getInstallerPackageName(packageName);
             }
             @Override public boolean canRequestPackageInstalls() { return real.canRequestPackageInstalls(); }
+            @Override public android.content.pm.PackageInstaller getPackageInstaller() { return real.getPackageInstaller(); }
 
             // ---- DELEGASI semua method lain via reflection ----
             // Gunakan helper karena abstract method PackageManager berbeda tiap API level
