@@ -1295,71 +1295,127 @@ public final class MinecraftLoader {
     }
 
     private static boolean tryPatchLicense(ClassLoader cl) throws Exception {
-        // Coba load ServerManagedPolicy — class ini di classes3.dex MC
-        Class<?> policyClass;
+        // V0.0.63: Strategi baru — langsung panggil updateLicenseStatus(store, true)
+        // pada instance GooglePlayStore yang sudah ada.
+        //
+        // Root cause license error:
+        // - mLastResponse, mValidityTimestamp, mRetryUntil adalah INSTANCE fields (bukan static),
+        //   jadi f.set(null, ...) selalu throw IllegalArgumentException dan di-skip diam-diam.
+        // - Class MinecraftLicenseCheckerCallback ada di package googleplay (inner class),
+        //   bukan di com.mojang.minecraftpe.store langsung.
+        //
+        // Kelas target: com.mojang.minecraftpe.store.googleplay.GooglePlayStore$MinecraftLicenseCheckerCallback
+        // Method yang dipanggil oleh allow(): -$$Nest$mupdateLicenseStatus(store, true, reason)
+
+        // Step 1: load GooglePlayStore — ini yang menahan instance store
+        Class<?> storeClass;
         try {
-            policyClass = Class.forName("com.android.vending.licensing.ServerManagedPolicy", false, cl);
+            storeClass = Class.forName(
+                "com.mojang.minecraftpe.store.googleplay.GooglePlayStore", false, cl);
         } catch (ClassNotFoundException e) {
             return false; // belum loaded, coba lagi
         }
 
         boolean anyPatched = false;
 
-        // Patch semua field yang relevan di ServerManagedPolicy
-        // Field constants: LICENSED = 0x100 (256), NOT_LICENSED = 0x200, RETRY = 0x400
-        // mLastResponse biasanya 1 = LICENSED di implementasi MC
-        String[] intFields = {"mLastResponse", "mMaxRetries", "mRetryCount"};
-        String[] longFields = {"mValidityTimestamp", "mRetryUntil"};
-
-        for (Field f : policyClass.getDeclaredFields()) {
-            f.setAccessible(true);
-            String name = f.getName();
-            try {
-                if (name.equals("mLastResponse")) {
-                    // LICENSED = 1 di Google Play Licensing
-                    f.set(null, 1);
-                    Log.i("licensePatcher: set " + name + " = 1 (static)");
-                    anyPatched = true;
-                } else if (name.equals("mValidityTimestamp") || name.equals("mRetryUntil")) {
-                    // Set jauh ke depan: tahun 2099
-                    f.set(null, 4102444800000L);
-                    Log.i("licensePatcher: set " + name + " = 2099");
-                    anyPatched = true;
+        // Step 2: cari instance GooglePlayStore dari static field di class itu sendiri
+        Object storeInstance = null;
+        for (Field sf : storeClass.getDeclaredFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(sf.getModifiers())) continue;
+            if (sf.getType().isAssignableFrom(storeClass) || storeClass.isAssignableFrom(sf.getType())) {
+                sf.setAccessible(true);
+                Object val = sf.get(null);
+                if (val != null && storeClass.isInstance(val)) {
+                    storeInstance = val;
+                    Log.i("licensePatcher: found store instance via field " + sf.getName());
+                    break;
                 }
-            } catch (IllegalArgumentException e) {
-                // Mungkin instance field, bukan static — skip
-            } catch (Throwable e) {
-                Log.i("licensePatcher: gagal set " + name + ": " + e);
             }
         }
 
-        // Juga coba patch MinecraftLicenseCheckerCallback jika ada
-        try {
-            Class<?> cbClass = Class.forName(
-                "com.mojang.minecraftpe.store.MinecraftLicenseCheckerCallback", false, cl);
-            Log.i("licensePatcher: MinecraftLicenseCheckerCallback loaded");
-
-            // Cari field yang menyimpan status license di callback
-            for (Field f : cbClass.getDeclaredFields()) {
-                f.setAccessible(true);
-                String name = f.getName();
-                Log.i("licensePatcher: cb field: " + name + " (" + f.getType().getSimpleName() + ")");
-                // Patch field boolean/int yang kemungkinan adalah status license
+        // Step 3: panggil updateLicenseStatus(store, true, "LICENSED") langsung
+        if (storeInstance != null) {
+            for (java.lang.reflect.Method m : storeClass.getDeclaredMethods()) {
+                String mn = m.getName();
+                if (!mn.contains("updateLicenseStatus") && !mn.contains("Nest$mupdateLicenseStatus")) continue;
+                m.setAccessible(true);
+                Class<?>[] params = m.getParameterTypes();
+                Log.i("licensePatcher: found " + mn + " params=" + params.length);
                 try {
-                    if (f.getType() == boolean.class || f.getType() == Boolean.class) {
-                        // Field yang namanya mengandung "license", "allow", "valid", dll
-                        String nl = name.toLowerCase();
-                        if (nl.contains("licens") || nl.contains("allow") || nl.contains("valid")
-                                || nl.contains("check") || nl.contains("ok") || nl.contains("grant")) {
-                            f.set(null, true);
-                            Log.i("licensePatcher: set " + name + " = true");
-                            anyPatched = true;
+                    if (params.length == 2 && params[1] == boolean.class) {
+                        m.invoke(null, storeInstance, true);
+                        Log.i("licensePatcher: updateLicenseStatus(store, true) OK");
+                        anyPatched = true;
+                    } else if (params.length == 3 && params[1] == boolean.class && params[2] == String.class) {
+                        m.invoke(null, storeInstance, true, "LICENSED");
+                        Log.i("licensePatcher: updateLicenseStatus(store, true, LICENSED) OK");
+                        anyPatched = true;
+                    }
+                } catch (Throwable e) {
+                    Log.i("licensePatcher: updateLicenseStatus invoke error: " + e);
+                }
+            }
+        } else {
+            Log.i("licensePatcher: store instance belum ada, coba lagi nanti");
+        }
+
+        // Step 4: juga patch ServerManagedPolicy instance via LicenseChecker jika bisa
+        try {
+            Class<?> checkerClass = Class.forName(
+                "com.android.vending.licensing.LicenseChecker", false, cl);
+            Class<?> policyClass = Class.forName(
+                "com.android.vending.licensing.ServerManagedPolicy", false, cl);
+
+            // Cari instance LicenseChecker dari storeClass atau field manapun
+            Object checkerInstance = null;
+            for (Field sf : storeClass.getDeclaredFields()) {
+                sf.setAccessible(true);
+                boolean isStatic = java.lang.reflect.Modifier.isStatic(sf.getModifiers());
+                Object owner = isStatic ? null : storeInstance;
+                if (owner == null && !isStatic) continue;
+                try {
+                    Object val = sf.get(owner);
+                    if (val != null && checkerClass.isInstance(val)) {
+                        checkerInstance = val;
+                        Log.i("licensePatcher: found LicenseChecker via " + sf.getName());
+                        break;
+                    }
+                } catch (Throwable ignored) {}
+            }
+
+            if (checkerInstance != null) {
+                // Ambil mPolicy field dari LicenseChecker
+                for (Field pf : checkerClass.getDeclaredFields()) {
+                    pf.setAccessible(true);
+                    Object policyInstance = null;
+                    try { policyInstance = pf.get(checkerInstance); } catch (Throwable ignored) {}
+                    if (policyInstance == null || !policyClass.isInstance(policyInstance)) continue;
+
+                    Log.i("licensePatcher: found ServerManagedPolicy instance via " + pf.getName());
+                    // Patch instance fields
+                    for (Field f : policyClass.getDeclaredFields()) {
+                        f.setAccessible(true);
+                        String name = f.getName();
+                        try {
+                            if (name.equals("mLastResponse")) {
+                                f.set(policyInstance, 0x100); // LICENSED = 256
+                                Log.i("licensePatcher: instance mLastResponse = LICENSED");
+                                anyPatched = true;
+                            } else if (name.equals("mValidityTimestamp") || name.equals("mRetryUntil")) {
+                                f.set(policyInstance, 4102444800000L); // 2099
+                                Log.i("licensePatcher: instance " + name + " = 2099");
+                                anyPatched = true;
+                            }
+                        } catch (Throwable e) {
+                            Log.i("licensePatcher: gagal set instance " + name + ": " + e);
                         }
                     }
-                } catch (Throwable e) { /* instance field atau tidak bisa di-set */ }
+                }
             }
         } catch (ClassNotFoundException e) {
             // Belum loaded, tidak apa-apa
+        } catch (Throwable e) {
+            Log.i("licensePatcher: ServerManagedPolicy patch error: " + e);
         }
 
         return anyPatched;
