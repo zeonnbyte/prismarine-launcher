@@ -205,6 +205,7 @@ public final class MinecraftLoader {
                         throws InstantiationException, IllegalAccessException, ClassNotFoundException {
                     if ("com.prismarine.launcher.GameActivity".equals(className)) {
                         Log.i("redirect activity: GameActivity -> com.mojang.minecraftpe.MainActivity");
+                        GameFirebase.init(GameFirebase.ctx, cl);
                         try {
                             return (android.app.Activity) cl.loadClass("com.mojang.minecraftpe.MainActivity")
                                     .newInstance();

@@ -35,13 +35,13 @@ public class App extends Application {
 
     @Override public void onCreate() {
         super.onCreate();
+        GameFirebase.ctx = this;
         Log.init(this, processTag());
         if (isGame()) {
             try {
                 // V0.0.48: siapkan dex/asset/lib di sini, SEBELUM MainActivity asli
                 // di-instantiate oleh Instrumentation yang sudah di-redirect.
                 MinecraftLoader.prepareGame(this);
-                GameFirebase.init(this);
             } catch (Throwable t) {
                 Log.e("prepareGame gagal", t);
             }

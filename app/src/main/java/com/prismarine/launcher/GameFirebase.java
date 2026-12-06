@@ -4,13 +4,19 @@ import android.content.Context;
 import java.util.List;
 
 final class GameFirebase {
+    static Context ctx;
+
     private GameFirebase() { }
 
-    static void init(Context c) {
+    static void init(Context c, ClassLoader cl) {
+        if (c == null || cl == null) {
+            Log.e("GameFirebase: ctx/classloader null");
+            return;
+        }
         try {
-            Class<?> app = Class.forName("com.google.firebase.FirebaseApp");
-            Class<?> opt = Class.forName("com.google.firebase.FirebaseOptions");
-            Class<?> bld = Class.forName("com.google.firebase.FirebaseOptions$Builder");
+            Class<?> app = Class.forName("com.google.firebase.FirebaseApp", true, cl);
+            Class<?> opt = Class.forName("com.google.firebase.FirebaseOptions", true, cl);
+            Class<?> bld = Class.forName("com.google.firebase.FirebaseOptions$Builder", true, cl);
             Object b = bld.getConstructor().newInstance();
             bld.getMethod("setApplicationId", String.class).invoke(b, "1:486187589451:android:b2331110821fe2304bd2ce");
             bld.getMethod("setApiKey", String.class).invoke(b, "AIzaSyC-QelK5mHbkAkFa-4s_enjDuIGAtNXyB4");
