@@ -651,6 +651,16 @@ public final class MinecraftLoader {
         // job itu BELUM selesai saat linker otomatis meng-init libpairipcore (DT_NEEDED dari
         // libminecraftpe) -> baca tabel internal yang masih setengah terisi -> SIGBUS ldrex.
         waitForPairipJob(cl);
+        // V0.0.33: tunggu thread internal libpairipcore selesai.
+        // VMRunner.job selesai tidak berarti semua thread pairipcore selesai
+        // (ada thread async lain di pairipcore yang bisa crash di strlen saat
+        //  libminecraftpe di-load terlalu cepat).
+        try {
+            long extra = 2500;
+            Log.i("waitPairip extra: " + extra + " ms");
+            Thread.sleep(extra);
+            Log.i("waitPairip extra selesai");
+        } catch (InterruptedException ignored) {}
     }
 
     private static void manualPairipInit(Context c, ClassLoader cl) {
