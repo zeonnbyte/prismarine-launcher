@@ -26,6 +26,12 @@ android {
         }
     }
 
+    packagingOptions {
+        jniLibs {
+            pickFirsts += ['lib/armeabi-v7a/libpairipcore.so']
+        }
+    }
+
     signingConfigs {
         release {
             def ks = file('zeonnbyte.p12')
