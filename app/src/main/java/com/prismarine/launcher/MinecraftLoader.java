@@ -1303,6 +1303,7 @@ public final class MinecraftLoader {
         List<String> apks = new ArrayList<>();
         apks.add(ai.sourceDir);
         if (ai.splitSourceDirs != null) apks.addAll(Arrays.asList(ai.splitSourceDirs));
+        StringBuilder dexPath = new StringBuilder();
         for (String apk : apks) {
             try (ZipFile z = new ZipFile(apk)) {
                 if (z.getEntry("classes.dex") != null) {
