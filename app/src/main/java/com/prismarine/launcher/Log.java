@@ -136,6 +136,10 @@ public final class Log {
         final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
             e("FATAL: exception tak tertangani di thread '" + th.getName() + "'", ex);
+            if (ex instanceof IllegalStateException) {
+                String msg = ex.getMessage();
+                if (msg != null && msg.contains("FirebaseApp")) return;
+            }
             if (prev != null) prev.uncaughtException(th, ex);
         });
     }
