@@ -367,6 +367,18 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub maesdk gagal (lanjut saja)", t);
         }
+        // V0.0.51: MainActivity.<clinit> memanggil System.loadLibrary("maesdk") / ("pairipcore").
+        // Tanpa ini findLibrary() mengembalikan lib ASLI di folder Minecraft -> constructor-nya
+        // jalan lagi -> SIGILL di libmaesdk.so. Dengan folder lib launcher (isi: stub) ditaruh
+        // PALING DEPAN di native path classloader, loadLibrary menemukan path stub yang SAMA
+        // dengan yang sudah di-nativeLoad di atas, jadi ART menganggapnya sudah ter-load (no-op).
+        // lib lain (fmod, c++_shared, minecraftpe) tidak ada di folder launcher -> tetap ke folder MC.
+        try {
+            addNativePath(cl, new File(c.getApplicationInfo().nativeLibraryDir));
+            Log.i("V0.0.51: native path depan = " + c.getApplicationInfo().nativeLibraryDir);
+        } catch (Throwable t) {
+            Log.e("V0.0.51: addNativePath stub gagal", t);
+        }
         // V0.0.45: preload libPlayFabMultiplayer.so dari MC asli setelah maesdk stub siap.
         // Constructor libPlayFabMultiplayer memanggil function pointer di libmaesdk; kalau
         // linker load dia otomatis (DT_NEEDED dari libminecraftpe) SEBELUM maesdk stub

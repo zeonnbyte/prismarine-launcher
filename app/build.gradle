@@ -8,8 +8,8 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 21
         targetSdk 28
-        versionCode 50
-        versionName '0.0.50'
+        versionCode 51
+        versionName '0.0.51'
         ndk {
             abiFilters 'armeabi-v7a'
         }
