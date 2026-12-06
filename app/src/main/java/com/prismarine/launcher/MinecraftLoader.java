@@ -9,6 +9,8 @@ import android.os.Build;
 
 import java.io.*;
 import java.lang.reflect.*;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.*;
 import java.util.zip.*;
 
@@ -276,9 +278,18 @@ public final class MinecraftLoader {
         try {
             File pfm = new File(dir, "libPlayFabMultiplayer.so");
             if (pfm.exists()) {
-                Log.i("preload libPlayFabMultiplayer.so dari " + pfm);
-                nativeLoadFrom(cl, pfm.getAbsolutePath());
-                Log.i("OK (preload): libPlayFabMultiplayer.so");
+                File patchedDir = new File(c.getFilesDir(), "mclibs_patched");
+                patchedDir.mkdirs();
+                File patched = stripInitArray(pfm, patchedDir);
+                Log.i("preload libPlayFabMultiplayer.so (patched) dari " + patched);
+                nativeLoadFrom(cl, patched.getAbsolutePath());
+                Log.i("OK (preload): libPlayFabMultiplayer.so (load tanpa auto-ctor)");
+                try {
+                    int ok = runCtorsSafe(patched.getAbsolutePath());
+                    Log.i("runCtorsSafe libPlayFabMultiplayer -> " + ok + " constructor berhasil jalan");
+                } catch (Throwable t) {
+                    Log.e("runCtorsSafe libPlayFabMultiplayer gagal (lanjut saja)", t);
+                }
             }
         } catch (Throwable t) {
             Log.e("preload libPlayFabMultiplayer.so gagal (lanjut saja)", t);
@@ -319,6 +330,67 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("preload gagal: " + name, t);
         }
+    }
+
+    /**
+     * V0.0.47: salin .so dan netralkan tag DT_INIT / DT_INIT_ARRAY di dynamic section
+     * (ganti jadi tag tak dikenal supaya linker skip), persis seperti libmaesdk.so yang
+     * sudah dipatch offline. libPlayFabMultiplayer.so diambil runtime dari device (bukan
+     * di-bundle), jadi dipatch di sini saat dipakai, lalu constructor-nya dijalankan satu
+     * per satu lewat runCtorsSafe() supaya yang crash di-skip, bukan nge-crash semua proses.
+     */
+    private static File stripInitArray(File src, File dstDir) throws IOException {
+        File dst = new File(dstDir, src.getName());
+        if (dst.exists() && dst.length() == src.length() && dst.lastModified() == src.lastModified()) {
+            return dst;
+        }
+        copy(new FileInputStream(src), dst);
+        try (RandomAccessFile raf = new RandomAccessFile(dst, "rw")) {
+            byte[] h = new byte[64];
+            raf.readFully(h);
+            if (h[0] != 0x7f || h[1] != 'E' || h[2] != 'L' || h[3] != 'F' || h[4] != 1) {
+                return dst; // hanya handle ELF32
+            }
+            ByteBuffer hb = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN);
+            long phoff = hb.getInt(0x1C) & 0xFFFFFFFFL;
+            int phentsize = hb.getShort(0x2A) & 0xFFFF;
+            int phnum = hb.getShort(0x2C) & 0xFFFF;
+            byte[] pt = new byte[phentsize * phnum];
+            raf.seek(phoff);
+            raf.readFully(pt);
+            ByteBuffer pb = ByteBuffer.wrap(pt).order(ByteOrder.LITTLE_ENDIAN);
+            long dynOff = -1, dynSz = 0;
+            for (int i = 0; i < phnum; i++) {
+                int o = i * phentsize;
+                if (pb.getInt(o) == 2) { // PT_DYNAMIC
+                    dynOff = pb.getInt(o + 4) & 0xFFFFFFFFL;
+                    dynSz = pb.getInt(o + 16) & 0xFFFFFFFFL;
+                    break;
+                }
+            }
+            if (dynOff < 0) {
+                Log.i("stripInitArray " + src.getName() + ": PT_DYNAMIC tidak ketemu");
+                return dst;
+            }
+            int patched = 0;
+            for (long o = 0; o + 8 <= dynSz; o += 8) {
+                raf.seek(dynOff + o);
+                byte[] e = new byte[8];
+                raf.readFully(e);
+                int tag = ByteBuffer.wrap(e).order(ByteOrder.LITTLE_ENDIAN).getInt(0);
+                if (tag == 0) break; // DT_NULL, selesai
+                if (tag == 12 || tag == 25) { // DT_INIT, DT_INIT_ARRAY
+                    raf.seek(dynOff + o);
+                    byte[] neu = new byte[4];
+                    ByteBuffer.wrap(neu).order(ByteOrder.LITTLE_ENDIAN).putInt(0x6ffffffa);
+                    raf.write(neu);
+                    patched++;
+                }
+            }
+            Log.i("stripInitArray " + src.getName() + ": " + patched + " tag dinetralkan");
+        }
+        dst.setLastModified(src.lastModified());
+        return dst;
     }
 
     private static void nativeLoadFrom(ClassLoader cl, String path) throws Exception {
