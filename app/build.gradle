@@ -8,8 +8,8 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 21
         targetSdk 28
-        versionCode 67
-        versionName '0.0.67'
+        versionCode 68
+        versionName '0.0.68'
         ndk {
             abiFilters 'armeabi-v7a'
         }
@@ -58,6 +58,7 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    buildFeatures { buildConfig true }
     lint { abortOnError false }
 }
 
@@ -65,8 +66,9 @@ dependencies {
     implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:4.3'
 
     // Xbox / Microsoft Auth
-    implementation 'net.raphimc:MinecraftAuth:4.1.2'
-    implementation 'net.lenni0451.commons:httpclient:1.7.1'
+    implementation 'net.raphimc:MinecraftAuth:5.0.2'
+    implementation 'net.lenni0451.commons:httpclient:1.9.2'
+    implementation 'net.lenni0451.commons:gson:1.9.2'
 
     // Gson
     implementation 'com.google.code.gson:gson:2.13.1'
