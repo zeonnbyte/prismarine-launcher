@@ -271,7 +271,10 @@ public final class MinecraftLoader {
         ElfInfo info = ElfInfo.read(f);
         if (info == null) return;
         for (String dep : info.needed) preloadNeeded(cl, dir, dep, done, depth + 1);
-        if (name.equals("libminecraftpe.so") || name.equals("libPlayFabMultiplayer.so")) return;
+        // V0.0.40: skip lib yang sudah ditangani stub (pairipcore, maesdk) supaya
+        // path absolut MC tidak di-load ulang dan menimpa stub yang sudah terdaftar.
+        if (name.equals("libminecraftpe.so") || name.equals("libPlayFabMultiplayer.so")
+                || name.equals("libpairipcore.so") || name.equals("libmaesdk.so")) return;
         try {
             Log.i("preload dependensi: " + name);
             nativeLoadFrom(cl, f.getAbsolutePath());
