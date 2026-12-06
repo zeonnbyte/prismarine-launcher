@@ -17,6 +17,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
 
+      - name: Compile libpairipcore stub (armeabi-v7a)
+        run: |
+          NDK=$ANDROID_NDK_HOME
+          CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi21-clang"
+          OUT="app/src/main/jniLibs/armeabi-v7a"
+          mkdir -p "$OUT"
+          "$CLANG" \
+            -shared -fPIC -O2 \
+            -o "$OUT/libpairipcore.so" \
+            app/src/main/jni/libpairipcore_stub.c \
+            -Wl,--strip-all \
+            -Wl,--no-undefined \
+            -llog
+          echo "✓ stub size: $(stat -c%s $OUT/libpairipcore.so) bytes"
+          file "$OUT/libpairipcore.so"
+
       - name: Baca versi
         id: ver
         run: echo "v=$(grep -oP "versionName '\K[^']+" app/build.gradle)" >> "$GITHUB_OUTPUT"
