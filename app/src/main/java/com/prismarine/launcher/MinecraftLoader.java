@@ -178,6 +178,92 @@ public final class MinecraftLoader {
     }
 
 
+    /**
+     * V0.0.48: libminecraftpe.so TIDAK export ANativeActivity_onCreate (dicek lewat
+     * readelf --dyn-syms: yang ada cuma JNI_OnLoad). Artinya Minecraft ini TIDAK didesain
+     * jalan lewat android.app.NativeActivity sama sekali — dia pakai com.mojang.minecraftpe.MainActivity
+     * (Activity Java biasa) yang manggil native method (Java_com_mojang_minecraftpe_*) manual.
+     * Jadi GameActivity custom kita gak akan pernah bisa niru logic itu dengan benar.
+     * Solusi: hijack Instrumentation.newActivity supaya begitu Android mau instantiate
+     * GameActivity (sesuai manifest), yang beneran dibikin adalah MainActivity ASLI dari
+     * dex Minecraft (classloader "direct"). Libs & dex harus sudah disiapkan oleh
+     * prepareGame() SEBELUM ini, karena MainActivity.onCreate() langsung manggil native
+     * method begitu dibuat.
+     */
+    public static void installActivityRedirect(Context base) {
+        try {
+            Class<?> atClass = Class.forName("android.app.ActivityThread");
+            Method currentAT = atClass.getDeclaredMethod("currentActivityThread");
+            currentAT.setAccessible(true);
+            Object activityThread = currentAT.invoke(null);
+            Field instrF = atClass.getDeclaredField("mInstrumentation");
+            instrF.setAccessible(true);
+            android.app.Instrumentation proxy = new android.app.Instrumentation() {
+                @Override
+                public android.app.Activity newActivity(ClassLoader cl, String className,
+                                                          android.content.Intent intent)
+                        throws InstantiationException, IllegalAccessException, ClassNotFoundException {
+                    if ("com.prismarine.launcher.GameActivity".equals(className)) {
+                        Log.i("redirect activity: GameActivity -> com.mojang.minecraftpe.MainActivity");
+                        try {
+                            return (android.app.Activity) cl.loadClass("com.mojang.minecraftpe.MainActivity")
+                                    .newInstance();
+                        } catch (Throwable t) {
+                            Log.e("redirect ke MainActivity gagal, fallback GameActivity", t);
+                        }
+                    }
+                    return super.newActivity(cl, className, intent);
+                }
+            };
+            instrF.set(activityThread, proxy);
+            Log.i("installActivityRedirect OK");
+        } catch (Throwable t) {
+            Log.e("installActivityRedirect gagal", t);
+        }
+    }
+
+    /**
+     * V0.0.48: siapkan dex + asset + lib SEBELUM MainActivity asli di-instantiate
+     * (dipindah dari GameActivity.onCreate yang sekarang sudah tidak pernah jalan
+     * karena di-redirect oleh installActivityRedirect()).
+     */
+    public static void prepareGame(Context c) throws Exception {
+        ClassLoader cl = c.getClassLoader();
+        boolean dexDone = false, ok = false;
+        if (direct != null && cl == direct) {
+            try {
+                if (!pairipDone) addMcDex(c, cl);
+                dexDone = true;
+                addMcAssets(c);
+                logPairip(c);
+                pairipInit(c, cl);
+                loadDirect(cl, mcInfo(c), c);
+                ok = true;
+                Log.i("load langsung dari lib Minecraft asli OK");
+            } catch (Throwable t) {
+                Log.e("load langsung gagal, pakai salinan mclibs", t);
+            }
+        } else {
+            Log.i("classloader langsung tidak aktif: " + directErr);
+        }
+        if (!ok) {
+            File dir = new File(c.getFilesDir(), "mclibs");
+            if (!dexDone) addMcDex(c, cl);
+            addNativePath(cl, dir);
+            Log.i("addNativePath OK");
+            load(dir);
+        }
+        Log.i("semua lib ter-load");
+        try {
+            Method m = android.content.res.AssetManager.class.getDeclaredMethod("addAssetPath", String.class);
+            m.setAccessible(true);
+            Object r = m.invoke(c.getAssets(), mcInfo(c).sourceDir);
+            Log.i("addAssetPath -> " + r);
+        } catch (Throwable t) {
+            Log.e("addAssetPath gagal", t);
+        }
+    }
+
     /** ClassLoader yang namespace-nya mencakup folder lib Minecraft asli (diisi di App, proses :game). */
     public static ClassLoader direct;
     public static String directErr;

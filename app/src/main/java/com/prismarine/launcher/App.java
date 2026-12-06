@@ -16,6 +16,9 @@ public class App extends Application {
             MinecraftLoader.initStrategy(base);
             MinecraftLoader.installDirectLoader(base);
             MinecraftLoader.earlyPairip(base);
+            // V0.0.48: MC gak pakai NativeActivity (ANativeActivity_onCreate gak ada),
+            // jadi GameActivity diganti jadi MainActivity asli Minecraft saat dibuat.
+            MinecraftLoader.installActivityRedirect(base);
         }
     }
 
@@ -33,7 +36,15 @@ public class App extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Log.init(this, processTag());
-        if (isGame()) MinecraftLoader.addMcAssets(this);
+        if (isGame()) {
+            try {
+                // V0.0.48: siapkan dex/asset/lib di sini, SEBELUM MainActivity asli
+                // di-instantiate oleh Instrumentation yang sudah di-redirect.
+                MinecraftLoader.prepareGame(this);
+            } catch (Throwable t) {
+                Log.e("prepareGame gagal", t);
+            }
+        }
     }
 
     /** "game" untuk proses :game, selain itu "launcher". */

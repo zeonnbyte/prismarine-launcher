@@ -24,7 +24,6 @@
             android:process="com.mojang.minecraftpe"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:screenOrientation="sensorLandscape">
-            <meta-data android:name="android.app.lib_name" android:value="minecraftpe"/>
         </activity>
     </application>
 </manifest>
