@@ -163,6 +163,7 @@ public class XalExporter {
         uRoot.add("tokens", tokens);
         writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64User + ".json"), uRoot);
 
+        com.prismarine.launcher.Log.i("XAL export: xboxLive=" + hasValidToken(authJson, "xboxLiveXstsToken") + " bedrock=" + authJson.has("bedrockXstsToken") + " playFab=" + hasValidToken(authJson, "playFabXstsToken") + " realms=" + hasValidToken(authJson, "realmsXstsToken") + " xblUser=" + hasValidToken(authJson, "xblUserToken"));
         writeDeviceIdentity(ctx, authJson);
     }
 
