@@ -477,8 +477,6 @@ public final class MinecraftLoader {
         );
     }
 
-    }
-
     private static Context spyContext(Context base) {
         return new android.content.ContextWrapper(base) {
             @Override public String getPackageName() {
