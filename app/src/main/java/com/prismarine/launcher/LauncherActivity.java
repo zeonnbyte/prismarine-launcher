@@ -2,6 +2,7 @@ package com.prismarine.launcher;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -13,6 +14,10 @@ import android.view.Gravity;
 import android.widget.*;
 
 import java.io.File;
+
+import com.prismarine.launcher.auth.MsftAccountStore;
+import com.prismarine.launcher.auth.MsftAuthManager;
+import com.prismarine.launcher.auth.MsftLoginActivity;
 
 public class LauncherActivity extends Activity {
     private TextView logView;
@@ -57,9 +62,27 @@ public class LauncherActivity extends Activity {
 
         play.setOnClickListener(v -> {
             play.setEnabled(false);
-            Toast.makeText(this, "Menyiapkan lib Minecraft...", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Menyiapkan Minecraft...", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 try {
+                    // Siapkan akun Xbox sebelum launch
+                    MsftAuthManager.LaunchAccountState accountState =
+                            MsftAuthManager.prepareAccountForLaunch(this);
+                    if (accountState == MsftAuthManager.LaunchAccountState.NO_ACCOUNT) {
+                        runOnUiThread(() -> {
+                            play.setEnabled(true);
+                            startActivityForResult(new Intent(this, MsftLoginActivity.class), 1001);
+                        });
+                        return;
+                    }
+                    if (accountState == MsftAuthManager.LaunchAccountState.SIGNED_OUT_OFFLINE) {
+                        runOnUiThread(() -> {
+                            play.setEnabled(true);
+                            Toast.makeText(this, "Tidak ada koneksi dan sesi offline tidak tersedia. Login dulu.", Toast.LENGTH_LONG).show();
+                        });
+                        return;
+                    }
+
                     File dir = MinecraftLoader.extract(this);
                     Log.i("extract OK -> " + dir);
                     runOnUiThread(() -> {
@@ -88,8 +111,21 @@ public class LauncherActivity extends Activity {
             Toast.makeText(this, "Log disalin (" + text.length() + " karakter)", Toast.LENGTH_SHORT).show();
         });
 
+        // Tombol login akun Xbox
+        Button loginBtn = new Button(this);
+        MsftAccountStore.MsftAccount activeAccount = MsftAccountStore.getActive(this);
+        if (activeAccount != null) {
+            loginBtn.setText("Akun: " + (activeAccount.xboxGamertag != null
+                    ? activeAccount.xboxGamertag : activeAccount.minecraftUsername));
+        } else {
+            loginBtn.setText("Login Xbox / Microsoft");
+        }
+        loginBtn.setOnClickListener(v ->
+                startActivityForResult(new Intent(this, MsftLoginActivity.class), 1001));
+
         root.addView(info);
         root.addView(play);
+        root.addView(loginBtn);
         root.addView(show);
         root.addView(copy);
         root.addView(logView);
@@ -97,6 +133,15 @@ public class LauncherActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(root);
         setContentView(sv);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 1001) {
+            // Refresh setelah login — restart activity
+            recreate();
+        }
     }
 
     @Override protected void onResume() {

@@ -8,8 +8,8 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 21
         targetSdk 28
-        versionCode 65
-        versionName '0.0.65'
+        versionCode 66
+        versionName '0.0.66'
         ndk {
             abiFilters 'armeabi-v7a'
         }
@@ -63,4 +63,12 @@ android {
 
 dependencies {
     implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:4.3'
+
+    // Xbox / Microsoft Auth
+    implementation 'net.raphimc:MinecraftAuth:4.0.3'
+    implementation 'net.lenni0451.commons:httpclient:1.4.0'
+    implementation 'net.lenni0451.commons:gson:1.4.0'
+
+    // Gson (sudah include lewat MinecraftAuth, explicit untuk kejelasan)
+    implementation 'com.google.code.gson:gson:2.11.0'
 }
