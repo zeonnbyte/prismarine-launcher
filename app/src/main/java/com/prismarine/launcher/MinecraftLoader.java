@@ -230,7 +230,11 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub pairipcore gagal (lanjut saja)", t);
         }
-        for (String n : new String[]{"libc++_shared.so", "libfmod.so", "libminecraftpe.so"}) {
+        // V0.0.38: preload libPlayFabMultiplayer.so sebelum libminecraftpe.so
+        // supaya constructor-nya tidak crash karena dependency belum siap.
+        for (String n : new String[]{"libc++_shared.so", "libfmod.so",
+                "libconscrypt_jni.so", "libmaesdk.so", "libHttpClient.Android.so",
+                "libMediaDecoders_Android.so", "libPlayFabMultiplayer.so", "libminecraftpe.so"}) {
             File f = new File(dir, n);
             if (!f.exists()) { Log.i("lewati (tidak ada): " + n); continue; }
             Log.i("nativeLoad " + f);
