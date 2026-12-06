@@ -422,6 +422,10 @@ public final class MinecraftLoader {
      */
     private static Context spyContext(Context base) {
         return new android.content.ContextWrapper(base) {
+            @Override public String getPackageName() {
+                // Spoof ke MC_PKG supaya pairip tidak detect environment asing
+                return MC_PKG;
+            }
             @Override public void startActivity(android.content.Intent intent) {
                 Log.e("!!! PAIRIP memanggil startActivity: " + intent
                         + " extras=" + (intent.getExtras() != null ? intent.getExtras().toString() : "null"),
@@ -654,10 +658,11 @@ public final class MinecraftLoader {
             Log.i("VMRunner.job terisi setelah " + (System.currentTimeMillis() - start) + " ms, menunggu Future selesai...");
             java.util.concurrent.Future<?> f = (java.util.concurrent.Future<?>) job;
             try {
-                f.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                f.get(30, java.util.concurrent.TimeUnit.SECONDS);
                 Log.i("VMRunner.job SELESAI total " + (System.currentTimeMillis() - start) + " ms");
             } catch (java.util.concurrent.TimeoutException te) {
-                Log.i("VMRunner.job timeout 10 detik, lanjut saja");
+                Log.i("VMRunner.job timeout 30 detik, cancel dan lanjut");
+                    try { f.cancel(true); Thread.sleep(300); } catch (Throwable ignored) { }
             } catch (Throwable jt) {
                 Throwable e = jt instanceof java.util.concurrent.ExecutionException && jt.getCause() != null ? jt.getCause() : jt;
                 Log.e("VMRunner.job gagal (lanjut saja)", e);
