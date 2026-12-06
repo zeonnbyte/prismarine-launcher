@@ -28,7 +28,7 @@ public class GameActivity extends NativeActivity {
                     MinecraftLoader.addMcAssets(this);
                     MinecraftLoader.logPairip(this);
                     MinecraftLoader.pairipInit(this, cl);
-                    MinecraftLoader.loadDirect(cl, MinecraftLoader.mcInfo(this));
+                    MinecraftLoader.loadDirect(cl, MinecraftLoader.mcInfo(this), this);
                     ok = true;
                     Log.i("load langsung dari lib Minecraft asli OK");
                 } catch (Throwable t) {

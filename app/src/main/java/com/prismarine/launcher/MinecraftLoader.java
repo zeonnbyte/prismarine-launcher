@@ -207,13 +207,28 @@ public final class MinecraftLoader {
     }
 
     /** Load lib langsung dari nativeLibraryDir Minecraft asli lewat classloader direct. */
-    public static void loadDirect(ClassLoader cl, ApplicationInfo mc) throws Exception {
+    public static void loadDirect(ClassLoader cl, ApplicationInfo mc, android.content.Context c) throws Exception {
         File dir = new File(mc.nativeLibraryDir);
         Log.i("load langsung dari " + dir);
         if (unified && strategy != 5) {
             Set<String> done = new HashSet<>();
             try { preloadNeeded(cl, dir, "libminecraftpe.so", done, 0); }
             catch (Throwable t) { Log.e("preloadNeeded gagal", t); }
+        }
+        // V0.0.37: load stub libpairipcore sebelum libminecraftpe supaya linker
+        // tidak load libpairipcore.so asli (yang crash saat cek lisensi lewat launcher).
+        try {
+            String stubDir = c.getApplicationInfo().nativeLibraryDir;
+            File stub = new File(stubDir, "libpairipcore.so");
+            if (stub.exists()) {
+                Log.i("load stub pairipcore dari " + stub);
+                nativeLoadFrom(cl, stub.getAbsolutePath());
+                Log.i("OK: libpairipcore.so (stub)");
+            } else {
+                Log.i("stub pairipcore tidak ada di " + stubDir + ", skip");
+            }
+        } catch (Throwable t) {
+            Log.e("load stub pairipcore gagal (lanjut saja)", t);
         }
         for (String n : new String[]{"libc++_shared.so", "libfmod.so", "libminecraftpe.so"}) {
             File f = new File(dir, n);

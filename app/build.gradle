@@ -8,9 +8,22 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 21
         targetSdk 28
-        versionCode 36
-        versionName '0.0.36'
-        // Launcher murni Java: tidak ada .so sendiri, jadi otomatis jalan di 32-bit & 64-bit.
+        versionCode 37
+        versionName '0.0.37'
+        ndk {
+            abiFilters 'armeabi-v7a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=none"
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/jni/CMakeLists.txt"
+        }
     }
 
     signingConfigs {
