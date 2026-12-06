@@ -238,10 +238,36 @@ public final class MinecraftLoader {
         }
     }
 
+    /**
+     * V0.0.55: Activity.getPackageName() MainActivity asli mengembalikan "com.prismarine.launcher"
+     * (yang spoof cuma Application). Kode MC memakai getResources().getIdentifier(nama, "layout",
+     * getPackageName()) -> 0 -> "Resource ID #0x0" (crash V0.0.54 di initAccessibilityDisclosurePopup).
+     * Solusi: bungkus base context activity supaya getPackageName() mengembalikan com.mojang.minecraftpe.
+     * Hanya getPackageName() yang diubah; semua hal lain (service, prefs, file) tetap lewat ContextImpl asli.
+     */
+    static class McPkgContext extends android.content.ContextWrapper {
+        McPkgContext(Context base) { super(base); }
+        @Override public String getPackageName() { return MC_PKG; }
+    }
+
+    static void spoofActivityPackage(android.app.Activity a) {
+        try {
+            Log.i("activity.getPackageName sebelum = " + a.getPackageName());
+            Field f = android.content.ContextWrapper.class.getDeclaredField("mBase");
+            f.setAccessible(true);
+            Context orig = (Context) f.get(a);
+            if (!(orig instanceof McPkgContext)) f.set(a, new McPkgContext(orig));
+            Log.i("activity.getPackageName sesudah = " + a.getPackageName());
+        } catch (Throwable t) {
+            Log.e("spoofActivityPackage gagal", t);
+        }
+    }
+
     /** V0.0.53: pasang tema Minecraft ke MainActivity sebelum onCreate (dan pastikan asset MC ikut di AssetManager activity). */
     static void applyMcTheme(android.app.Activity a) {
         try {
             if (!"com.mojang.minecraftpe.MainActivity".equals(a.getClass().getName())) return;
+            spoofActivityPackage(a);
             addMcAssets(a); // AssetManager milik activity bisa beda dgn milik Application
             int theme = 0;
             try {
