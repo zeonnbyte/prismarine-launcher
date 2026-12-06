@@ -1250,11 +1250,39 @@ public final class MinecraftLoader {
      * com.mojang.minecraftpe.* lewat JNI (FindClass); tanpa ini JNI_OnLoad gagal.
      */
     public static void addMcDex(Context c, ClassLoader cl) throws Exception {
+        // V0.0.58: inject classes3.dex yang sudah dipatch (patch dontAllow -> allow)
+        // ke depan dexPath supaya class license-check dari patched dex diprioritaskan.
+        StringBuilder dexPath = new StringBuilder();
+        try {
+            File patchedDir = new File(c.getFilesDir(), "mcpatched");
+            patchedDir.mkdirs();
+            File patchedDex = new File(patchedDir, "classes3.dex");
+            // Salin dari assets kalau belum ada atau ukurannya beda
+            try (java.io.InputStream assetIn = c.getAssets().open("classes3.patched.dex")) {
+                byte[] buf = new byte[65536];
+                int n;
+                java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                while ((n = assetIn.read(buf)) > 0) baos.write(buf, 0, n);
+                byte[] data = baos.toByteArray();
+                if (!patchedDex.exists() || patchedDex.length() != data.length) {
+                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(patchedDex)) {
+                        fos.write(data);
+                    }
+                    Log.i("patched dex disalin ke " + patchedDex + " (" + data.length + " byte)");
+                } else {
+                    Log.i("patched dex sudah ada: " + patchedDex);
+                }
+            }
+            dexPath.append(patchedDex.getAbsolutePath());
+            Log.i("patched classes3.dex di-inject ke depan dexPath");
+        } catch (Throwable t) {
+            Log.e("inject patched dex gagal (lanjut tanpa patch)", t);
+        }
+
         ApplicationInfo ai = mcInfo(c);
         List<String> apks = new ArrayList<>();
         apks.add(ai.sourceDir);
         if (ai.splitSourceDirs != null) apks.addAll(Arrays.asList(ai.splitSourceDirs));
-        StringBuilder dexPath = new StringBuilder();
         for (String apk : apks) {
             try (ZipFile z = new ZipFile(apk)) {
                 if (z.getEntry("classes.dex") != null) {
