@@ -536,6 +536,8 @@ public final class MinecraftLoader {
             @Override public android.content.pm.PackageInfo getPackageInfo(android.content.pm.VersionedPackage versionedPackage, int flags) throws NameNotFoundException { return real.getPackageInfo(versionedPackage, flags); }
 
             // ===== V0.0.30: abstract method yang sebelumnya belum di-override =====
+            @Override public android.content.Intent getLaunchIntentForPackage(String packageName) { return real.getLaunchIntentForPackage(packageName); }
+            @Override public android.content.Intent getLeanbackLaunchIntentForPackage(String packageName) { return real.getLeanbackLaunchIntentForPackage(packageName); }
             @Override public android.content.pm.PackageInstaller getPackageInstaller() { return real.getPackageInstaller(); }
             @Override public String[] canonicalToCurrentPackageNames(String[] names) { return real.canonicalToCurrentPackageNames(names); }
             @Override public String[] currentToCanonicalPackageNames(String[] names) { return real.currentToCanonicalPackageNames(names); }
