@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.22
+# Prismarine Launcher V0.0.23
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -17,7 +17,27 @@ gh secret set KEYSTORE_PASSWORD -R USER/REPO -b "PASSWORD_KAMU"
 gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
-Hasil build otomatis muncul di tab Releases (tag V0.0.22).
+Hasil build otomatis muncul di tab Releases (tag V0.0.23).
+
+## V0.0.23: diagnosa redirect Play Store
+Ditambahkan `spyContext()` di MinecraftLoader.java yang membungkus `mcCtx`
+sebelum dikasih ke `com.pairip.application.Application.attachBaseContext()`
+dan ke `VMRunner.setContext()`. Setiap panggilan `startActivity` /
+`startActivity(opts)` / `startService` dari context itu akan DICATAT ke log
+(dengan stack trace pemanggil) TAPI TIDAK diteruskan (tidak benar-benar
+membuka Play Store).
+
+Cara pakai: install build ini, coba jalankan Minecraft lewat launcher seperti
+biasa, lalu buka log (tombol "Lihat log" / "Salin log" di LauncherActivity).
+Cari baris yang diawali `!!! PAIRIP memanggil`.
+
+- Kalau baris itu MUNCUL di log -> sumbernya kepanggil lewat context ini (Java
+  Pairip, attachBaseContext/onCreate/VMRunner job), dan Play Store seharusnya
+  TIDAK kebuka lagi di build ini (karena sengaja tidak diteruskan). Stack
+  trace di baris itu kasih tahu persis method mana yang manggil.
+- Kalau Play Store MASIH kebuka padahal baris itu TIDAK ADA di log -> berarti
+  panggilannya dari native code (libpairipcore.so lewat JNI langsung ke
+  Activity lain), bukan lewat context yang kita kontrol di sini.
 
 ## Log (debug crash)
 Launcher menulis log ke:

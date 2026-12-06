@@ -358,7 +358,7 @@ public final class MinecraftLoader {
                     return Integer.parseInt(r.readLine().trim());
                 }
             }
-            File f = new File(c.getFilesDir(), "strategy-count-22.txt");
+            File f = new File(c.getFilesDir(), "strategy-count-23.txt");
             int n = 0;
             if (f.exists()) {
                 try (BufferedReader r = new BufferedReader(new FileReader(f))) {
@@ -415,12 +415,36 @@ public final class MinecraftLoader {
      * supaya semua native init (hook, tabel simbol, dst.) yang biasanya jalan di attachBaseContext
      * benar-benar lengkap, bukan reimplementasi manual kita.
      */
+    /**
+     * V0.0.23: bungkus mcCtx supaya ketahuan kalau Pairip (Application Java-nya) yang memanggil
+     * startActivity ke Play Store. Intent TIDAK diteruskan (super.startActivity tidak dipanggil)
+     * supaya bisa dipastikan dulu apakah ini sumbernya, sebelum benar-benar diblok permanen.
+     */
+    private static Context spyContext(Context base) {
+        return new android.content.ContextWrapper(base) {
+            @Override public void startActivity(android.content.Intent intent) {
+                Log.e("!!! PAIRIP memanggil startActivity: " + intent
+                        + " extras=" + (intent.getExtras() != null ? intent.getExtras().toString() : "null"),
+                        new Throwable("stack trace pemanggil startActivity"));
+            }
+            @Override public void startActivity(android.content.Intent intent, android.os.Bundle opts) {
+                Log.e("!!! PAIRIP memanggil startActivity(opts): " + intent,
+                        new Throwable("stack trace pemanggil startActivity(opts)"));
+            }
+            @Override public android.content.ComponentName startService(android.content.Intent intent) {
+                Log.e("!!! PAIRIP memanggil startService: " + intent,
+                        new Throwable("stack trace pemanggil startService"));
+                return null;
+            }
+        };
+    }
+
     private static boolean realApplicationInit(Context c, ClassLoader cl) {
         try {
             ApplicationInfo mi = mcInfo(c);
             String appCn = mi.className != null ? mi.className : "com.pairip.application.Application";
-            Context mcCtx = c.createPackageContext(MC_PKG,
-                    Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
+            Context mcCtx = spyContext(c.createPackageContext(MC_PKG,
+                    Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY));
             Class<?> appClass = Class.forName(appCn, true, cl);
             Object app = appClass.newInstance();
             Method attach = null;
@@ -497,7 +521,7 @@ public final class MinecraftLoader {
             // VMRunner mencari APK base lewat context itu, jadi kasih context milik paket Minecraft.
             int cf = Context.CONTEXT_IGNORE_SECURITY;
             if (strategy == 1 || strategy == 3) cf |= Context.CONTEXT_INCLUDE_CODE;
-            Context mcCtx = c.createPackageContext(MC_PKG, cf);
+            Context mcCtx = spyContext(c.createPackageContext(MC_PKG, cf));
             Class<?> vr = Class.forName("com.pairip.VMRunner", true, cl);
             Method sc = vr.getDeclaredMethod("setContext", Context.class);
             sc.setAccessible(true);
