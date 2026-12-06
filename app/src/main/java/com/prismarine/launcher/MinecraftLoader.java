@@ -214,11 +214,58 @@ public final class MinecraftLoader {
                     }
                     return super.newActivity(cl, className, intent);
                 }
+
+                // V0.0.53: MainActivity asli extends AppCompatActivity -> wajib tema Theme.AppCompat
+                // (crash V0.0.52: "You need to use a Theme.AppCompat theme"). Manifest launcher tidak
+                // punya tema itu, jadi pakai tema MILIK Minecraft (resource id dari APK MC).
+                @Override
+                public void callActivityOnCreate(android.app.Activity a, android.os.Bundle b) {
+                    applyMcTheme(a);
+                    super.callActivityOnCreate(a, b);
+                }
+
+                @Override
+                public void callActivityOnCreate(android.app.Activity a, android.os.Bundle b,
+                                                 android.os.PersistableBundle pb) {
+                    applyMcTheme(a);
+                    super.callActivityOnCreate(a, b, pb);
+                }
             };
             instrF.set(activityThread, proxy);
             Log.i("installActivityRedirect OK");
         } catch (Throwable t) {
             Log.e("installActivityRedirect gagal", t);
+        }
+    }
+
+    /** V0.0.53: pasang tema Minecraft ke MainActivity sebelum onCreate (dan pastikan asset MC ikut di AssetManager activity). */
+    static void applyMcTheme(android.app.Activity a) {
+        try {
+            if (!"com.mojang.minecraftpe.MainActivity".equals(a.getClass().getName())) return;
+            addMcAssets(a); // AssetManager milik activity bisa beda dgn milik Application
+            int theme = 0;
+            try {
+                android.content.pm.ActivityInfo ai = a.getPackageManager().getActivityInfo(
+                        new android.content.ComponentName(MC_PKG, a.getClass().getName()), 0);
+                theme = ai.getThemeResource();
+                Log.i("tema MainActivity dari manifest MC: 0x" + Integer.toHexString(theme));
+            } catch (Throwable t) {
+                Log.e("getActivityInfo MC gagal", t);
+            }
+            if (theme == 0) {
+                theme = mcInfo(a).theme;
+                Log.i("tema dari ApplicationInfo MC: 0x" + Integer.toHexString(theme));
+            }
+            if (theme != 0) {
+                a.setTheme(theme);
+                String nm;
+                try { nm = a.getResources().getResourceName(theme); } catch (Throwable t) { nm = "(nama tak terbaca: " + t + ")"; }
+                Log.i("setTheme(0x" + Integer.toHexString(theme) + ") = " + nm);
+            } else {
+                Log.i("tema MC tidak ditemukan (0)");
+            }
+        } catch (Throwable t) {
+            Log.e("applyMcTheme gagal", t);
         }
     }
 
