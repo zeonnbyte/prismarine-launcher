@@ -1269,12 +1269,12 @@ public final class MinecraftLoader {
      */
     public static void startLicensePatcher(final ClassLoader cl) {
         Thread t = new Thread(() -> {
-            long deadline = System.currentTimeMillis() + 10000; // 10 detik
+            long deadline = System.currentTimeMillis() + 60000; // 60 detik
             int attempts = 0;
             boolean patched = false;
-            while (System.currentTimeMillis() < deadline && !patched) {
+            while (System.currentTimeMillis() < deadline) {
                 try {
-                    Thread.sleep(50);
+                    Thread.sleep(20);
                     patched = tryPatchLicense(cl);
                     attempts++;
                     if (patched) {
@@ -1286,7 +1286,7 @@ public final class MinecraftLoader {
                     // terus coba
                 }
             }
-            if (!patched) Log.i("licensePatcher: class tidak ketemu dalam 10 detik (mungkin tidak perlu)");
+            Log.i("licensePatcher: selesai");
         }, "license-patcher");
         t.setDaemon(true);
         t.start();
