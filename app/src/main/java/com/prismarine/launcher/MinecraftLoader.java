@@ -116,7 +116,7 @@ public final class MinecraftLoader {
             File pub = new File(android.os.Environment.getExternalStoragePublicDirectory(
                     android.os.Environment.DIRECTORY_DOWNLOADS), "Prismarine Launcher");
             pub.mkdirs();
-            for (String xn : new String[]{"libpairipcore.so", "libPlayFabMultiplayer.so"}) {
+            for (String xn : new String[]{"libpairipcore.so", "libPlayFabMultiplayer.so", "libminecraftpe.so"}) {
                 File src = new File(out, xn);
                 if (src.exists()) {
                     copy(new FileInputStream(src), new File(pub, xn));
