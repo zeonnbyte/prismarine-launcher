@@ -391,7 +391,14 @@ public final class MinecraftLoader {
                 pcl = mcCtx.getClassLoader();
                 Log.i("loader asli Minecraft: " + pcl);
             }
-            pairipInit(base, pcl);
+            // V0.0.36: skip pairipInit sepenuhnya.
+            // pairip VM (VMRunner) crash di strlen(0x7de5a84c) setelah startActivity
+            // dicegat - native executeVM tidak cek Java exception pending, langsung
+            // lanjut ke instruksi berikutnya dgn pointer invalid.
+            // Biarkan native pairip (libpairipcore JNI_OnLoad via DT_NEEDED) jalan sendiri
+            // tanpa Java-side VMRunner.
+            pairipDone = true;
+            Log.i("earlyPairip: pairipInit dilewati (V0.0.36 - cegah VMRunner crash)");
             Log.i("earlyPairip selesai (strategi " + strategy + ")");
         } catch (Throwable t) {
             Log.e("earlyPairip gagal", t);
