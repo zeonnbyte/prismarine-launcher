@@ -248,6 +248,20 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub maesdk gagal (lanjut saja)", t);
         }
+        // V0.0.45: preload libPlayFabMultiplayer.so dari MC asli setelah maesdk stub siap.
+        // Constructor libPlayFabMultiplayer memanggil function pointer di libmaesdk; kalau
+        // linker load dia otomatis (DT_NEEDED dari libminecraftpe) SEBELUM maesdk stub
+        // terdaftar, dia akan jump ke alamat yang belum ter-map -> SIGSEGV 0x001b5780.
+        try {
+            File pfm = new File(dir, "libPlayFabMultiplayer.so");
+            if (pfm.exists()) {
+                Log.i("preload libPlayFabMultiplayer.so dari " + pfm);
+                nativeLoadFrom(cl, pfm.getAbsolutePath());
+                Log.i("OK (preload): libPlayFabMultiplayer.so");
+            }
+        } catch (Throwable t) {
+            Log.e("preload libPlayFabMultiplayer.so gagal (lanjut saja)", t);
+        }
         // V0.0.39: preload semua dependency via ELF DT_NEEDED traversal (post-order)
         // supaya setiap constructor jalan setelah semua depnya siap.
         // Ini meniru cara MC asli di-load oleh Android linker.
@@ -275,7 +289,7 @@ public final class MinecraftLoader {
         for (String dep : info.needed) preloadNeeded(cl, dir, dep, done, depth + 1);
         // V0.0.40: skip lib yang sudah ditangani stub (pairipcore, maesdk) supaya
         // path absolut MC tidak di-load ulang dan menimpa stub yang sudah terdaftar.
-        if (name.equals("libminecraftpe.so") || name.equals("libPlayFabMultiplayer.so")
+        if (name.equals("libminecraftpe.so")
                 || name.equals("libpairipcore.so") || name.equals("libmaesdk.so")) return;
         try {
             Log.i("preload dependensi: " + name);
