@@ -423,8 +423,15 @@ public final class MinecraftLoader {
     private static Context spyContext(Context base) {
         return new android.content.ContextWrapper(base) {
             @Override public String getPackageName() {
-                // Spoof ke MC_PKG supaya pairip tidak detect environment asing
                 return MC_PKG;
+            }
+            @Override public android.content.pm.ApplicationInfo getApplicationInfo() {
+                try { return getPackageManager().getApplicationInfo(MC_PKG, 0); }
+                catch (Throwable t) { return super.getApplicationInfo(); }
+            }
+            @Override public String getPackageCodePath() {
+                try { return getPackageManager().getApplicationInfo(MC_PKG, 0).sourceDir; }
+                catch (Throwable t) { return super.getPackageCodePath(); }
             }
             @Override public void startActivity(android.content.Intent intent) {
                 Log.e("!!! PAIRIP memanggil startActivity: " + intent
