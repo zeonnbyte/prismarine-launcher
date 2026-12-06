@@ -22,9 +22,9 @@ public final class LauncherManagedLogin {
             JSONObject json = (old != null && !old.isEmpty()) ? new JSONObject(old) : new JSONObject();
             json.put("launcherManagedMcLoginEnabled", true);
             if (!sp.edit().putString(KEY_JSON, json.toString()).commit()) {
-                Log.e(TAG, "Gagal menyimpan settings_json");
+                com.prismarine.launcher.Log.e("Gagal menyimpan settings_json");
             } else {
-                Log.i(TAG, "launcherManagedMcLoginEnabled = true");
+                com.prismarine.launcher.Log.i("launcherManagedMcLoginEnabled = true");
             }
         } catch (Exception e) {
             Log.e(TAG, "enable() gagal", e);
