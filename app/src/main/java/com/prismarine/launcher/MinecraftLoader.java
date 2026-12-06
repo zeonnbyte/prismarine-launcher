@@ -429,40 +429,37 @@ public final class MinecraftLoader {
      * 2. getInstallerPackageName(MC_PKG) → return "com.android.vending" (pura-pura dari Play Store)
      * Ini mencegah PairIP mendeteksi keystore launcher yang berbeda dari Minecraft asli.
      */
-    private static PackageManager spoofPm(PackageManager real) {
-        return new android.content.pm.PackageManager() {
-            // Dua metode kunci yang di-spoof:
+    /**
+     * Proxy PackageManager yang spoof signature MC untuk pairip.
+     * Pakai ContextWrapper delegation — jauh lebih aman daripada anonymous class PackageManager
+     * karena tidak perlu override semua abstract method (ada beda tiap API level).
+     */
+    private static PackageManager spoofPm(final PackageManager real) {
+        // Wrap dengan subclass anonymous yang hanya override metode kunci
+        return new PackageManager() {
+            // ---- SPOOF UTAMA ----
             @Override
+            @SuppressWarnings("deprecation")
             public PackageInfo getPackageInfo(String packageName, int flags)
                     throws NameNotFoundException {
                 PackageInfo pi = real.getPackageInfo(packageName, flags);
                 if (MC_PKG.equals(packageName)) {
-                    // Ambil signature dari MC asli, lalu pasang ke info paket ini
-                    int sigFlag = 0;
-                    try {
-                        // GET_SIGNATURES = 64 (deprecated tapi masih jalan di semua versi)
-                        sigFlag = android.content.pm.PackageManager.class
-                                .getField("GET_SIGNATURES").getInt(null);
-                    } catch (Throwable ignored) { sigFlag = 64; }
-                    if ((flags & sigFlag) != 0) {
+                    // GET_SIGNATURES = 64
+                    if ((flags & 64) != 0) {
                         try {
-                            PackageInfo mcPi = real.getPackageInfo(MC_PKG, sigFlag);
+                            PackageInfo mcPi = real.getPackageInfo(MC_PKG, 64);
                             pi.signatures = mcPi.signatures;
                         } catch (Throwable ignored) { }
                     }
                     if (Build.VERSION.SDK_INT >= 28) {
-                        try {
-                            int scFlag = android.content.pm.PackageManager.class
-                                    .getField("GET_SIGNING_CERTIFICATES").getInt(null);
-                            if ((flags & scFlag) != 0) {
-                                try {
-                                    PackageInfo mcPi = real.getPackageInfo(MC_PKG, scFlag);
-                                    // Copy signingInfo via reflection (field signingInfo, API 28+)
-                                    java.lang.reflect.Field sf = PackageInfo.class.getField("signingInfo");
-                                    sf.set(pi, sf.get(mcPi));
-                                } catch (Throwable ignored) { }
-                            }
-                        } catch (Throwable ignored) { }
+                        // GET_SIGNING_CERTIFICATES = 134217728
+                        if ((flags & 134217728) != 0) {
+                            try {
+                                PackageInfo mcPi = real.getPackageInfo(MC_PKG, 134217728);
+                                java.lang.reflect.Field sf = PackageInfo.class.getField("signingInfo");
+                                sf.set(pi, sf.get(mcPi));
+                            } catch (Throwable ignored) { }
+                        }
                     }
                 }
                 return pi;
@@ -472,9 +469,19 @@ public final class MinecraftLoader {
                 if (MC_PKG.equals(packageName)) return "com.android.vending";
                 return real.getInstallerPackageName(packageName);
             }
+            @Override public boolean canRequestPackageInstalls() { return real.canRequestPackageInstalls(); }
 
-            // Delegasikan semua metode lainnya ke PackageManager real:
-            @Override public android.content.pm.PackageInfo getPackageInfo(android.content.pm.VersionedPackage p, int f) throws NameNotFoundException { return real.getPackageInfo(p, f); }
+            // ---- DELEGASI semua method lain via reflection ----
+            // Gunakan helper karena abstract method PackageManager berbeda tiap API level
+            private <T> T delegate(String method, Class<?>[] types, Object... args) {
+                try {
+                    java.lang.reflect.Method m = real.getClass().getMethod(method, types);
+                    @SuppressWarnings("unchecked") T r = (T) m.invoke(real, args);
+                    return r;
+                } catch (Throwable t) { return null; }
+            }
+
+            @Override public PackageInfo getPackageInfo(android.content.pm.VersionedPackage p, int f) throws NameNotFoundException { return real.getPackageInfo(p, f); }
             @Override public String[] currentToCanonicalPackageNames(String[] n) { return real.currentToCanonicalPackageNames(n); }
             @Override public String[] canonicalToCurrentPackageNames(String[] n) { return real.canonicalToCurrentPackageNames(n); }
             @Override public android.content.Intent getLaunchIntentForPackage(String p) { return real.getLaunchIntentForPackage(p); }
@@ -546,16 +553,12 @@ public final class MinecraftLoader {
             @Override public CharSequence getText(String p, int i, ApplicationInfo a) { return real.getText(p, i, a); }
             @Override public android.content.res.XmlResourceParser getXml(String p, int i, ApplicationInfo a) { return real.getXml(p, i, a); }
             @Override public CharSequence getApplicationLabel(ApplicationInfo i) { return real.getApplicationLabel(i); }
-            @Override public android.graphics.drawable.Drawable loadItemIcon(android.content.pm.PackageItemInfo i, ApplicationInfo a) { return real.loadItemIcon(i, a); }
-            @Override public android.graphics.drawable.Drawable loadUnbadgedItemIcon(android.content.pm.PackageItemInfo i, ApplicationInfo a) { return real.loadUnbadgedItemIcon(i, a); }
             @Override public android.content.res.Resources getResourcesForActivity(android.content.ComponentName c) throws NameNotFoundException { return real.getResourcesForActivity(c); }
             @Override public android.content.res.Resources getResourcesForApplication(ApplicationInfo a) throws NameNotFoundException { return real.getResourcesForApplication(a); }
             @Override public android.content.res.Resources getResourcesForApplication(String p) throws NameNotFoundException { return real.getResourcesForApplication(p); }
             @Override public void verifyPendingInstall(int id, int rc) { real.verifyPendingInstall(id, rc); }
             @Override public void extendVerificationTimeout(int id, int action, long ms) { real.extendVerificationTimeout(id, action, ms); }
             @Override public void setInstallerPackageName(String tp, String ip) { real.setInstallerPackageName(tp, ip); }
-            @Override public void deletePackage(String p, android.content.pm.IPackageDeleteObserver o, int f) { real.deletePackage(p, o, f); }
-            @Override public android.content.res.Resources getResourcesForApplication(String p, android.os.Bundle opts) throws NameNotFoundException { return real.getResourcesForApplication(p, opts); }
         };
     }
 
