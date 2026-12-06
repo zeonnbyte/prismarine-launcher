@@ -302,6 +302,8 @@ public final class MinecraftLoader {
      */
     public static void prepareGame(Context c) throws Exception {
         ClassLoader cl = c.getClassLoader();
+        // V0.0.58: inject patched dex selalu, terlepas dari pairipDone/unified
+        injectPatchedDex(c, cl);
         boolean dexDone = false, ok = false;
         if (direct != null && cl == direct) {
             try {
@@ -1249,15 +1251,15 @@ public final class MinecraftLoader {
      * libfmod / libminecraftpe memanggil class Java seperti org.fmod.FMOD dan
      * com.mojang.minecraftpe.* lewat JNI (FindClass); tanpa ini JNI_OnLoad gagal.
      */
-    public static void addMcDex(Context c, ClassLoader cl) throws Exception {
-        // V0.0.58: inject classes3.dex yang sudah dipatch (patch dontAllow -> allow)
-        // ke depan dexPath supaya class license-check dari patched dex diprioritaskan.
-        StringBuilder dexPath = new StringBuilder();
+    /**
+     * V0.0.58: inject classes3.dex yang sudah dipatch ke classloader,
+     * dipanggil langsung di prepareGame supaya selalu jalan terlepas dari pairipDone/unified.
+     */
+    public static void injectPatchedDex(Context c, ClassLoader cl) {
         try {
             File patchedDir = new File(c.getFilesDir(), "mcpatched");
             patchedDir.mkdirs();
             File patchedDex = new File(patchedDir, "classes3.dex");
-            // Salin dari assets kalau belum ada atau ukurannya beda
             try (java.io.InputStream assetIn = c.getAssets().open("classes3.patched.dex")) {
                 byte[] buf = new byte[65536];
                 int n;
@@ -1273,12 +1275,30 @@ public final class MinecraftLoader {
                     Log.i("patched dex sudah ada: " + patchedDex);
                 }
             }
-            dexPath.append(patchedDex.getAbsolutePath());
-            Log.i("patched classes3.dex di-inject ke depan dexPath");
+            Field plF = Class.forName("dalvik.system.BaseDexClassLoader").getDeclaredField("pathList");
+            plF.setAccessible(true);
+            Object pathList = plF.get(cl);
+            boolean done = false;
+            for (Method m : pathList.getClass().getDeclaredMethods()) {
+                if (!m.getName().equals("addDexPath")) continue;
+                Class<?>[] pt = m.getParameterTypes();
+                m.setAccessible(true);
+                if (pt.length == 2) {
+                    m.invoke(pathList, patchedDex.getAbsolutePath(), null);
+                    done = true;
+                } else if (pt.length == 3) {
+                    m.invoke(pathList, patchedDex.getAbsolutePath(), null, Boolean.FALSE);
+                    done = true;
+                }
+                if (done) break;
+            }
+            Log.i("injectPatchedDex: " + (done ? "OK" : "addDexPath tidak ketemu"));
         } catch (Throwable t) {
-            Log.e("inject patched dex gagal (lanjut tanpa patch)", t);
+            Log.e("injectPatchedDex gagal (lanjut tanpa patch)", t);
         }
+    }
 
+    public static void addMcDex(Context c, ClassLoader cl) throws Exception {
         ApplicationInfo ai = mcInfo(c);
         List<String> apks = new ArrayList<>();
         apks.add(ai.sourceDir);
