@@ -230,9 +230,9 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub pairipcore gagal (lanjut saja)", t);
         }
-        // V0.0.43: load libmaesdk.so (prebuilt patched binary) sebelum preload dependencies.
-        // Binary asli dari MC di-patch: .init_array + .fini_array di-zero-out dan fungsi
-        // INIT di-nop supaya constructor tidak jalan (cegah SIGILL), tapi semua symbol
+        // V0.0.44: load libmaesdk.so (prebuilt patched binary) sebelum preload dependencies.
+        // Binary asli dari MC di-patch: DT_INIT, DT_INIT_ARRAY, DT_FINI_ARRAY dihapus dari dynamic section
+        // supaya linker tidak panggil constructor sama sekali (cegah SIGILL), tapi semua symbol
         // (termasuk _ZTVN9Microsoft12Applications6Events16DebugEventSourceE dll.) tetap
         // tersedia sehingga libminecraftpe.so bisa resolve symbol saat di-load langsung.
         try {
