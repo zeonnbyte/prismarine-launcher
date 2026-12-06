@@ -32,6 +32,7 @@
 #include <setjmp.h>
 #include <signal.h>
 #include <link.h>
+#include <dlfcn.h>
 #include <android/log.h>
 
 #define LOGTAG "pairip_stub"
@@ -230,6 +231,33 @@ Java_com_prismarine_launcher_MinecraftLoader_runCtorsSafe(JNIEnv *env, jclass cl
 }
 
 /* ------------------------------------------------------------------ */
+/*  dlopenOnly: load .so lewat dlopen() mentah, BUKAN System.load/     */
+/*  Runtime.nativeLoad. ART secara otomatis mencari dan memanggil      */
+/*  JNI_OnLoad setiap kali lib di-load lewat System.load/nativeLoad    */
+/*  (di art::JavaVMExt::LoadNativeLibrary), terlepas dari .init_array. */
+/*  Untuk lib seperti libPlayFabMultiplayer.so yang JNI_OnLoad-nya     */
+/*  sendiri crash (butuh state yang belum siap), dlopen() polos tidak */
+/*  pernah memanggil JNI_OnLoad otomatis -> aman dari crash itu.       */
+/*  Constructor (.init_array) tetap dijalankan manual lewat            */
+/*  runCtorsSafe() setelah ini, seperti biasa.                         */
+/* ------------------------------------------------------------------ */
+JNIEXPORT jint JNICALL
+Java_com_prismarine_launcher_MinecraftLoader_dlopenOnly(JNIEnv *env, jclass clazz, jstring jpath)
+{
+    (void)clazz;
+    const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    if (!path) return 0;
+    void *h = dlopen(path, RTLD_NOW);
+    if (!h) {
+        LOGE("dlopenOnly: dlopen %s gagal: %s", path, dlerror());
+    } else {
+        LOGI("dlopenOnly: %s OK (handle=%p)", path, h);
+    }
+    (*env)->ReleaseStringUTFChars(env, jpath, path);
+    return h != NULL ? 1 : 0;
+}
+
+/* ------------------------------------------------------------------ */
 /*  JNI_OnLoad — wajib return versi valid + daftarkan native method    */
 /* ------------------------------------------------------------------ */
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
@@ -262,9 +290,14 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
                 "runCtorsSafe",
                 "(Ljava/lang/String;)I",
                 (void *) Java_com_prismarine_launcher_MinecraftLoader_runCtorsSafe
+            },
+            {
+                "dlopenOnly",
+                "(Ljava/lang/String;)I",
+                (void *) Java_com_prismarine_launcher_MinecraftLoader_dlopenOnly
             }
         };
-        (*env)->RegisterNatives(env, loader, lmethods, 1);
+        (*env)->RegisterNatives(env, loader, lmethods, 2);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         (*env)->DeleteLocalRef(env, loader);
     } else if ((*env)->ExceptionCheck(env)) {

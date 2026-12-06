@@ -26,6 +26,16 @@ public final class MinecraftLoader {
      * Return jumlah constructor yang berhasil jalan tanpa crash.
      */
     public static native int runCtorsSafe(String libSoPath);
+
+    /**
+     * V0.0.47: load .so lewat dlopen() mentah (libpairipcore_stub.c), BUKAN
+     * System.load/Runtime.nativeLoad. ART otomatis cari+panggil JNI_OnLoad
+     * setiap lib di-load lewat nativeLoad, terlepas dari .init_array sudah
+     * dinetralkan atau belum — kalau JNI_OnLoad lib itu sendiri crash (misal
+     * libPlayFabMultiplayer.so), dlopen() polos tidak memicu itu sama sekali.
+     * Return 1 kalau berhasil, 0 kalau gagal.
+     */
+    public static native int dlopenOnly(String libSoPath);
     private static final String[] LIBS = {"libc++_shared.so", "libfmod.so", "libminecraftpe.so"};
 
     public static boolean processIs64() {
@@ -282,8 +292,12 @@ public final class MinecraftLoader {
                 patchedDir.mkdirs();
                 File patched = stripInitArray(pfm, patchedDir);
                 Log.i("preload libPlayFabMultiplayer.so (patched) dari " + patched);
-                nativeLoadFrom(cl, patched.getAbsolutePath());
-                Log.i("OK (preload): libPlayFabMultiplayer.so (load tanpa auto-ctor)");
+                // V0.0.47: dlopen() mentah, BUKAN nativeLoadFrom/System.load — supaya
+                // ART tidak otomatis panggil JNI_OnLoad lib ini (itu yang crash, bukan
+                // constructor-nya; constructor sudah dinetralkan oleh stripInitArray).
+                int opened = dlopenOnly(patched.getAbsolutePath());
+                if (opened == 0) throw new IOException("dlopen libPlayFabMultiplayer.so gagal");
+                Log.i("OK (preload): libPlayFabMultiplayer.so (dlopen tanpa auto JNI_OnLoad)");
                 try {
                     int ok = runCtorsSafe(patched.getAbsolutePath());
                     Log.i("runCtorsSafe libPlayFabMultiplayer -> " + ok + " constructor berhasil jalan");
@@ -321,8 +335,12 @@ public final class MinecraftLoader {
         for (String dep : info.needed) preloadNeeded(cl, dir, dep, done, depth + 1);
         // V0.0.40: skip lib yang sudah ditangani stub (pairipcore, maesdk) supaya
         // path absolut MC tidak di-load ulang dan menimpa stub yang sudah terdaftar.
-        if (name.equals("libminecraftpe.so")
-                || name.equals("libpairipcore.so") || name.equals("libmaesdk.so")) return;
+        // V0.0.47: skip juga libPlayFabMultiplayer.so — sudah di-dlopen manual di atas
+        // (loadDirect) lewat dlopenOnly() supaya JNI_OnLoad-nya tidak dipanggil otomatis;
+        // kalau di-preload lagi di sini lewat nativeLoadFrom, JNI_OnLoad tetap kepanggil
+        // dan crash lagi.
+        if (name.equals("libminecraftpe.so") || name.equals("libpairipcore.so")
+                || name.equals("libmaesdk.so") || name.equals("libPlayFabMultiplayer.so")) return;
         try {
             Log.i("preload dependensi: " + name);
             nativeLoadFrom(cl, f.getAbsolutePath());
