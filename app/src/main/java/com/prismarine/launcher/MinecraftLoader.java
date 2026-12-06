@@ -534,6 +534,22 @@ public final class MinecraftLoader {
             @Override public void setComponentEnabledSetting(android.content.ComponentName componentName, int newState, int flags) { real.setComponentEnabledSetting(componentName, newState, flags); }
             @Override public int getComponentEnabledSetting(android.content.ComponentName componentName) { return real.getComponentEnabledSetting(componentName); }
             @Override public android.content.pm.PackageInfo getPackageInfo(android.content.pm.VersionedPackage versionedPackage, int flags) throws NameNotFoundException { return real.getPackageInfo(versionedPackage, flags); }
+
+            // ===== V0.0.30: abstract method yang sebelumnya belum di-override =====
+            @Override public android.content.pm.PackageInstaller getPackageInstaller() { return real.getPackageInstaller(); }
+            @Override public String[] canonicalToCurrentPackageNames(String[] names) { return real.canonicalToCurrentPackageNames(names); }
+            @Override public String[] currentToCanonicalPackageNames(String[] names) { return real.currentToCanonicalPackageNames(names); }
+            @Override public int[] getPackageGids(String packageName) throws NameNotFoundException { return real.getPackageGids(packageName); }
+            @Override public int[] getPackageGids(String packageName, int flags) throws NameNotFoundException { return real.getPackageGids(packageName, flags); }
+            @Override public int getPackageUid(String packageName, int flags) throws NameNotFoundException { return real.getPackageUid(packageName, flags); }
+            @Override public android.graphics.drawable.Drawable getDrawable(String packageName, int resid, ApplicationInfo appInfo) { return real.getDrawable(packageName, resid, appInfo); }
+            @Override public void setInstallerPackageName(String targetPackage, String installerPackageName) { real.setInstallerPackageName(targetPackage, installerPackageName); }
+            @Override public void addPackageToPreferred(String packageName) { real.addPackageToPreferred(packageName); }
+            @Override public void removePackageFromPreferred(String packageName) { real.removePackageFromPreferred(packageName); }
+            @Override public java.util.List<PackageInfo> getPreferredPackages(int flags) { return real.getPreferredPackages(flags); }
+            @Override public void addPreferredActivity(android.content.IntentFilter filter, int match, android.content.ComponentName[] set, android.content.ComponentName activity) { real.addPreferredActivity(filter, match, set, activity); }
+            @Override public void clearPackagePreferredActivities(String packageName) { real.clearPackagePreferredActivities(packageName); }
+            @Override public int getPreferredActivities(java.util.List<android.content.IntentFilter> outFilters, java.util.List<android.content.ComponentName> outActivities, String packageName) { return real.getPreferredActivities(outFilters, outActivities, packageName); }
         };
     }
 
@@ -567,22 +583,6 @@ public final class MinecraftLoader {
                         new Throwable("stack trace pemanggil startService"));
                 return null;
             }
-
-            // ===== V0.0.30: abstract method yang sebelumnya belum di-override =====
-            @Override public android.content.pm.PackageInstaller getPackageInstaller() { return real.getPackageInstaller(); }
-            @Override public String[] canonicalToCurrentPackageNames(String[] names) { return real.canonicalToCurrentPackageNames(names); }
-            @Override public String[] currentToCanonicalPackageNames(String[] names) { return real.currentToCanonicalPackageNames(names); }
-            @Override public int[] getPackageGids(String packageName) throws NameNotFoundException { return real.getPackageGids(packageName); }
-            @Override public int[] getPackageGids(String packageName, int flags) throws NameNotFoundException { return real.getPackageGids(packageName, flags); }
-            @Override public int getPackageUid(String packageName, int flags) throws NameNotFoundException { return real.getPackageUid(packageName, flags); }
-            @Override public android.graphics.drawable.Drawable getDrawable(String packageName, int resid, ApplicationInfo appInfo) { return real.getDrawable(packageName, resid, appInfo); }
-            @Override public void setInstallerPackageName(String targetPackage, String installerPackageName) { real.setInstallerPackageName(targetPackage, installerPackageName); }
-            @Override public void addPackageToPreferred(String packageName) { real.addPackageToPreferred(packageName); }
-            @Override public void removePackageFromPreferred(String packageName) { real.removePackageFromPreferred(packageName); }
-            @Override public java.util.List<PackageInfo> getPreferredPackages(int flags) { return real.getPreferredPackages(flags); }
-            @Override public void addPreferredActivity(android.content.IntentFilter filter, int match, android.content.ComponentName[] set, android.content.ComponentName activity) { real.addPreferredActivity(filter, match, set, activity); }
-            @Override public void clearPackagePreferredActivities(String packageName) { real.clearPackagePreferredActivities(packageName); }
-            @Override public int getPreferredActivities(java.util.List<android.content.IntentFilter> outFilters, java.util.List<android.content.ComponentName> outActivities, String packageName) { return real.getPreferredActivities(outFilters, outActivities, packageName); }
         };
     }
 
