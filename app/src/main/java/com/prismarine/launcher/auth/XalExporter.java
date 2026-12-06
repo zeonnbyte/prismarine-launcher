@@ -30,6 +30,7 @@ public class XalExporter {
             exportActiveAccountOrThrow(ctx);
         } catch (Exception e) {
             Log.e(TAG, "Failed to export XAL data", e);
+            com.prismarine.launcher.Log.e("XAL export GAGAL: " + e.getMessage(), e);
         }
     }
 
