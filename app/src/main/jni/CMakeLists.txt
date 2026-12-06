@@ -4,7 +4,7 @@ project(pairipstub)
 add_library(pairipcore SHARED
     libpairipcore_stub.c)
 
-target_link_libraries(pairipcore log)
+target_link_libraries(pairipcore log dl)
 
 set_target_properties(pairipcore PROPERTIES
     OUTPUT_NAME "pairipcore")

@@ -8,8 +8,8 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 21
         targetSdk 28
-        versionCode 45
-        versionName '0.0.45'
+        versionCode 46
+        versionName '0.0.46'
         ndk {
             abiFilters 'armeabi-v7a'
         }
@@ -59,6 +59,12 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     lint { abortOnError false }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all {
+            outputFileName = "Prismarine Launcher V${variant.versionName}.apk"
+        }
+    }
 }
 
 dependencies {

@@ -15,6 +15,15 @@ import java.util.zip.*;
 /** Ambil libminecraftpe.so dari Minecraft asli yang terinstal, lalu pasang ke classloader. */
 public final class MinecraftLoader {
     public static final String MC_PKG = "com.mojang.minecraftpe";
+
+    /**
+     * V0.0.46: diimplementasikan native di libpairipcore_stub.c (dipanggil libpairipcore.so,
+     * sudah di-load lebih dulu di loadDirect()). Baca .init_array dari file ELF libSoPath,
+     * cari base load-nya di memori, lalu panggil tiap pointer constructor satu-satu dengan
+     * signal handler supaya yang crash (SIGSEGV/SIGILL/SIGBUS) di-skip, bukan membatalkan semua.
+     * Return jumlah constructor yang berhasil jalan tanpa crash.
+     */
+    public static native int runCtorsSafe(String libSoPath);
     private static final String[] LIBS = {"libc++_shared.so", "libfmod.so", "libminecraftpe.so"};
 
     public static boolean processIs64() {
@@ -242,6 +251,18 @@ public final class MinecraftLoader {
                 Log.i("load stub maesdk dari " + stub);
                 nativeLoadFrom(cl, stub.getAbsolutePath());
                 Log.i("OK: libmaesdk.so (stub)");
+                // V0.0.46: dynamic section .init_array/.fini_array dihapus dari libmaesdk
+                // ini supaya linker TIDAK otomatis panggil constructor-nya (cegah SIGILL),
+                // tapi relokasi tetap jalan normal jadi pointer constructor yang sudah
+                // ter-relokasi masih ada di memori. Jalankan satu-satu lewat native helper
+                // (libpairipcore_stub.c), skip yang crash, supaya state yang di-set
+                // constructor yang AMAN tetap terpasang untuk dipakai libPlayFabMultiplayer.
+                try {
+                    int ok = runCtorsSafe(stub.getAbsolutePath());
+                    Log.i("runCtorsSafe libmaesdk -> " + ok + " constructor berhasil jalan");
+                } catch (Throwable t) {
+                    Log.e("runCtorsSafe libmaesdk gagal (lanjut saja)", t);
+                }
             } else {
                 Log.i("stub maesdk tidak ada di " + stubDir + ", skip");
             }

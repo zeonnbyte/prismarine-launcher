@@ -6,11 +6,38 @@
  *   2. ExecuteProgram return null (tidak crash)
  *   3. Tidak ada thread async yang crash di strlen setelah timeout
  *
+ * V0.0.46: tambah runCtorsSafe() — jalankan .init_array sebuah .so (misal
+ * libmaesdk.so yang DT_INIT_ARRAY-nya sudah dihapus dari dynamic section supaya
+ * linker tidak otomatis memanggilnya) SATU PER SATU secara manual, dibungkus
+ * sigsetjmp supaya constructor yang crash (SIGSEGV/SIGILL/SIGBUS) di-skip dan
+ * lanjut ke constructor berikutnya, bukan semuanya dibatalkan.
+ *
+ * Alasan ini bisa dilakukan: linker Android tetap memproses relokasi (REL/RELA)
+ * untuk SEMUA alamat yang disebut di tabel relokasi, termasuk isi .init_array,
+ * TERLEPAS dari apakah DT_INIT_ARRAY ada di dynamic section atau tidak. Jadi
+ * walau linker tidak otomatis memanggilnya, pointer fungsi yang sudah di-relokasi
+ * (alamat asli + base load library) tetap ada di memori pada alamat
+ * base+sh_addr(.init_array). Kita baca sh_addr/sh_size section itu langsung
+ * dari file ELF (bukan dari dynamic section yang sudah dihapus), cari base
+ * load library lewat dl_iterate_phdr, lalu panggil tiap pointer satu-satu.
+ *
  * Compile: lihat build.sh
  */
 
 #include <jni.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <link.h>
+#include <android/log.h>
+
+#define LOGTAG "pairip_stub"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOGTAG, __VA_ARGS__)
+#define LOGW(...) __android_log_print(ANDROID_LOG_WARN, LOGTAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOGTAG, __VA_ARGS__)
 
 /* ------------------------------------------------------------------ */
 /*  Native method: com.pairip.VMRunner.executeVM([B[Ljava/lang/Object;) */
@@ -34,6 +61,175 @@ JNIEXPORT jobject ExecuteProgram(JNIEnv *env, jclass clazz,
 }
 
 /* ------------------------------------------------------------------ */
+/*  runCtorsSafe: cari .init_array sebuah .so dari file ELF-nya, jalankan     */
+/*  tiap pointer satu-satu, skip yang bikin SIGSEGV/SIGILL/SIGBUS.            */
+/* ------------------------------------------------------------------ */
+typedef struct { const char *want; uintptr_t base; int found; } FindCtx;
+
+static int phdr_cb(struct dl_phdr_info *info, size_t size, void *data)
+{
+    (void)size;
+    FindCtx *ctx = (FindCtx *)data;
+    if (info->dlpi_name && strstr(info->dlpi_name, ctx->want)) {
+        ctx->base = (uintptr_t) info->dlpi_addr;
+        ctx->found = 1;
+        return 1;
+    }
+    return 0;
+}
+
+static uintptr_t find_module_base(const char *name)
+{
+    FindCtx ctx = { name, 0, 0 };
+    dl_iterate_phdr(phdr_cb, &ctx);
+    return ctx.found ? ctx.base : 0;
+}
+
+/* Baca section header ELF32 untuk cari ".init_array" -> sh_addr, sh_size. */
+static int find_init_array_section(const char *path, uintptr_t *out_addr, size_t *out_size)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { LOGE("runCtorsSafe: fopen %s gagal", path); return 0; }
+
+    unsigned char eh[52];
+    if (fread(eh, 1, sizeof(eh), f) != sizeof(eh) || eh[0] != 0x7f
+        || eh[1] != 'E' || eh[2] != 'L' || eh[3] != 'F' || eh[4] != 1 /* ELFCLASS32 */) {
+        LOGE("runCtorsSafe: bukan ELF32 valid: %s", path);
+        fclose(f);
+        return 0;
+    }
+    uint32_t shoff = *(uint32_t *)(eh + 0x20);
+    uint16_t shentsize = *(uint16_t *)(eh + 0x2e);
+    uint16_t shnum = *(uint16_t *)(eh + 0x30);
+    uint16_t shstrndx = *(uint16_t *)(eh + 0x32);
+
+    if (shoff == 0 || shnum == 0) {
+        LOGE("runCtorsSafe: tidak ada section header di %s", path);
+        fclose(f);
+        return 0;
+    }
+
+    /* baca semua section header */
+    unsigned char *shdrs = (unsigned char *) malloc((size_t) shentsize * shnum);
+    if (!shdrs) { fclose(f); return 0; }
+    fseek(f, shoff, SEEK_SET);
+    if (fread(shdrs, shentsize, shnum, f) != shnum) {
+        LOGE("runCtorsSafe: baca section headers gagal");
+        free(shdrs);
+        fclose(f);
+        return 0;
+    }
+
+    /* baca string table nama section */
+    unsigned char *strtab_hdr = shdrs + (size_t) shstrndx * shentsize;
+    uint32_t strtab_off = *(uint32_t *)(strtab_hdr + 0x10);
+    uint32_t strtab_size = *(uint32_t *)(strtab_hdr + 0x14);
+    char *strtab = (char *) malloc(strtab_size);
+    if (!strtab) { free(shdrs); fclose(f); return 0; }
+    fseek(f, strtab_off, SEEK_SET);
+    if (fread(strtab, 1, strtab_size, f) != strtab_size) {
+        LOGE("runCtorsSafe: baca strtab gagal");
+        free(strtab); free(shdrs); fclose(f);
+        return 0;
+    }
+
+    int ok = 0;
+    for (int i = 0; i < shnum; i++) {
+        unsigned char *sh = shdrs + (size_t) i * shentsize;
+        uint32_t name_off = *(uint32_t *)(sh + 0x00);
+        if (name_off >= strtab_size) continue;
+        if (strcmp(strtab + name_off, ".init_array") == 0) {
+            uint32_t sh_addr = *(uint32_t *)(sh + 0x0c);
+            uint32_t sh_size = *(uint32_t *)(sh + 0x14);
+            *out_addr = (uintptr_t) sh_addr;
+            *out_size = (size_t) sh_size;
+            ok = 1;
+            break;
+        }
+    }
+
+    free(strtab);
+    free(shdrs);
+    fclose(f);
+    return ok;
+}
+
+typedef void (*ctor_fn)(void);
+
+static sigjmp_buf ctor_jmpbuf;
+static volatile sig_atomic_t ctor_in_progress = 0;
+
+static void ctor_sig_handler(int sig)
+{
+    if (ctor_in_progress) {
+        ctor_in_progress = 0;
+        siglongjmp(ctor_jmpbuf, sig);
+    }
+    /* Crash di luar zona terlindungi -> jangan ditelan, biar tombstone normal jalan */
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_prismarine_launcher_MinecraftLoader_runCtorsSafe(JNIEnv *env, jclass clazz, jstring jpath)
+{
+    (void)clazz;
+    const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    if (!path) return -1;
+
+    uintptr_t iaddr = 0; size_t isize = 0;
+    if (!find_init_array_section(path, &iaddr, &isize)) {
+        (*env)->ReleaseStringUTFChars(env, jpath, path);
+        return -2;
+    }
+    uintptr_t base = find_module_base(path);
+    if (base == 0) {
+        LOGE("runCtorsSafe: base module %s tidak ketemu (belum di-load?)", path);
+        (*env)->ReleaseStringUTFChars(env, jpath, path);
+        return -3;
+    }
+
+    int count = (int) (isize / sizeof(uintptr_t));
+    LOGI("runCtorsSafe: %s base=%p init_array @ +0x%lx (%d entri)",
+         path, (void *) base, (unsigned long) iaddr, count);
+    (*env)->ReleaseStringUTFChars(env, jpath, path);
+
+    uintptr_t *arr = (uintptr_t *) (base + iaddr);
+
+    struct sigaction sa, old_segv, old_ill, old_bus;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = ctor_sig_handler;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_NODEFER;
+    sigaction(SIGSEGV, &sa, &old_segv);
+    sigaction(SIGILL, &sa, &old_ill);
+    sigaction(SIGBUS, &sa, &old_bus);
+
+    int ok = 0, skipped = 0;
+    for (int i = 0; i < count; i++) {
+        uintptr_t fnval = arr[i];
+        if (fnval == 0 || fnval == (uintptr_t) -1) continue;
+        ctor_fn fn = (ctor_fn) fnval;
+        ctor_in_progress = 1;
+        int sig = sigsetjmp(ctor_jmpbuf, 1);
+        if (sig == 0) {
+            fn();
+            ctor_in_progress = 0;
+            ok++;
+        } else {
+            skipped++;
+            LOGW("runCtorsSafe: ctor[%d] @ %p crash sig=%d, di-skip", i, (void *) fnval, sig);
+        }
+    }
+
+    sigaction(SIGSEGV, &old_segv, NULL);
+    sigaction(SIGILL, &old_ill, NULL);
+    sigaction(SIGBUS, &old_bus, NULL);
+    LOGI("runCtorsSafe selesai: ok=%d skip=%d total=%d", ok, skipped, count);
+    return ok;
+}
+
+/* ------------------------------------------------------------------ */
 /*  JNI_OnLoad — wajib return versi valid + daftarkan native method    */
 /* ------------------------------------------------------------------ */
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
@@ -43,26 +239,38 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
     if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK)
         return JNI_ERR;
 
-    jclass clazz = (*env)->FindClass(env, "com/pairip/VMRunner");
-    if (clazz == NULL) {
-        /* Class belum dimuat — tidak apa-apa, clear exception dan lanjut */
+    jclass vmr = (*env)->FindClass(env, "com/pairip/VMRunner");
+    if (vmr != NULL) {
+        static const JNINativeMethod methods[] = {
+            {
+                "executeVM",
+                "([B[Ljava/lang/Object;)Ljava/lang/Object;",
+                (void *)stub_executeVM
+            }
+        };
+        (*env)->RegisterNatives(env, vmr, methods, 1);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-        return JNI_VERSION_1_6;
+        (*env)->DeleteLocalRef(env, vmr);
+    } else if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
     }
 
-    static const JNINativeMethod methods[] = {
-        {
-            "executeVM",
-            "([B[Ljava/lang/Object;)Ljava/lang/Object;",
-            (void *)stub_executeVM
-        }
-    };
+    jclass loader = (*env)->FindClass(env, "com/prismarine/launcher/MinecraftLoader");
+    if (loader != NULL) {
+        static const JNINativeMethod lmethods[] = {
+            {
+                "runCtorsSafe",
+                "(Ljava/lang/String;)I",
+                (void *) Java_com_prismarine_launcher_MinecraftLoader_runCtorsSafe
+            }
+        };
+        (*env)->RegisterNatives(env, loader, lmethods, 1);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        (*env)->DeleteLocalRef(env, loader);
+    } else if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    }
 
-    (*env)->RegisterNatives(env, clazz, methods,
-                            sizeof(methods) / sizeof(methods[0]));
-    if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-
-    (*env)->DeleteLocalRef(env, clazz);
     return JNI_VERSION_1_6;
 }
 
