@@ -230,11 +230,15 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub pairipcore gagal (lanjut saja)", t);
         }
-        // V0.0.38: preload libPlayFabMultiplayer.so sebelum libminecraftpe.so
-        // supaya constructor-nya tidak crash karena dependency belum siap.
-        for (String n : new String[]{"libc++_shared.so", "libfmod.so",
-                "libconscrypt_jni.so", "libmaesdk.so", "libHttpClient.Android.so",
-                "libMediaDecoders_Android.so", "libPlayFabMultiplayer.so", "libminecraftpe.so"}) {
+        // V0.0.39: preload semua dependency via ELF DT_NEEDED traversal (post-order)
+        // supaya setiap constructor jalan setelah semua depnya siap.
+        // Ini meniru cara MC asli di-load oleh Android linker.
+        {
+            Set<String> done = new HashSet<>();
+            try { preloadNeeded(cl, dir, "libminecraftpe.so", done, 0); }
+            catch (Throwable t) { Log.e("preloadNeeded gagal", t); }
+        }
+        for (String n : new String[]{"libc++_shared.so", "libfmod.so", "libminecraftpe.so"}) {
             File f = new File(dir, n);
             if (!f.exists()) { Log.i("lewati (tidak ada): " + n); continue; }
             Log.i("nativeLoad " + f);
@@ -251,8 +255,7 @@ public final class MinecraftLoader {
         ElfInfo info = ElfInfo.read(f);
         if (info == null) return;
         for (String dep : info.needed) preloadNeeded(cl, dir, dep, done, depth + 1);
-        if (name.equals("libminecraftpe.so") || name.equals("libpairipcore.so")
-                || name.equals("libPlayFabMultiplayer.so")) return;
+        if (name.equals("libminecraftpe.so") || name.equals("libPlayFabMultiplayer.so")) return;
         try {
             Log.i("preload dependensi: " + name);
             nativeLoadFrom(cl, f.getAbsolutePath());
