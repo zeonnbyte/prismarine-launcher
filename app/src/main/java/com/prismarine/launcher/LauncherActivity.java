@@ -16,6 +16,7 @@ import android.widget.*;
 import java.io.File;
 
 import com.prismarine.launcher.auth.MsftAccountStore;
+import com.prismarine.launcher.auth.LauncherManagedLogin;
 import com.prismarine.launcher.auth.MsftAuthManager;
 import com.prismarine.launcher.auth.MsftLoginActivity;
 
@@ -84,6 +85,7 @@ public class LauncherActivity extends Activity {
                     }
 
                     File dir = MinecraftLoader.extract(this);
+                    LauncherManagedLogin.enable(this);
                     Log.i("extract OK -> " + dir);
                     runOnUiThread(() -> {
                         play.setEnabled(true);

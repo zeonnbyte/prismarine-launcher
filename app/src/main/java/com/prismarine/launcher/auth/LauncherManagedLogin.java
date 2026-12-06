@@ -1,0 +1,33 @@
+package com.prismarine.launcher.auth;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+public final class LauncherManagedLogin {
+    private static final String TAG = "LauncherManagedLogin";
+    private static final String SP_NAME = "feature_settings";
+    private static final String KEY_JSON = "settings_json";
+
+    private LauncherManagedLogin() {
+    }
+
+    public static void enable(Context ctx) {
+        try {
+            SharedPreferences sp = ctx.getApplicationContext()
+                    .getSharedPreferences(SP_NAME, Context.MODE_PRIVATE);
+            String old = sp.getString(KEY_JSON, null);
+            JSONObject json = (old != null && !old.isEmpty()) ? new JSONObject(old) : new JSONObject();
+            json.put("launcherManagedMcLoginEnabled", true);
+            if (!sp.edit().putString(KEY_JSON, json.toString()).commit()) {
+                Log.e(TAG, "Gagal menyimpan settings_json");
+            } else {
+                Log.i(TAG, "launcherManagedMcLoginEnabled = true");
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "enable() gagal", e);
+        }
+    }
+}
