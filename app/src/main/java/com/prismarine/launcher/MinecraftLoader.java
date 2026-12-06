@@ -761,28 +761,24 @@ public final class MinecraftLoader {
                 pcl = mcCtx.getClassLoader();
                 Log.i("loader asli Minecraft: " + pcl);
             }
-            // V0.0.36: manualPairipInit (VMRunner.setContext + StartupLauncher.launch) DIHINDARI
-            // sepenuhnya: pairip VM (VMRunner) crash di strlen(0x7de5a84c) setelah startActivity
+            // V0.0.36: skip pairipInit sepenuhnya.
+            // pairip VM (VMRunner) crash di strlen(0x7de5a84c) setelah startActivity
             // dicegat - native executeVM tidak cek Java exception pending, langsung
             // lanjut ke instruksi berikutnya dgn pointer invalid.
+            // Biarkan native pairip (libpairipcore JNI_OnLoad via DT_NEEDED) jalan sendiri
+            // tanpa Java-side VMRunner.
             //
-            // V0.0.56: TAPI skip total bikin com.pairip.application.Application ASLI Minecraft
-            // tidak pernah jalan -> Firebase tidak ter-init DAN com.pairip.licensecheck.LicenseClientV3
-            // tidak ter-load (lihat logPairip di atas), jadi MC 1.26.66 gagal verifikasi lisensi ->
-            // "License Error". Coba realApplicationInit() (attachBaseContext + onCreate Application
-            // ASLI MC lewat reflection) secara terpisah dari manualPairipInit/VMRunner, supaya
-            // Firebase + LicenseClientV3 sempat ter-init tanpa menyentuh VMRunner/StartupLauncher
-            // yang jadi sumber crash SIGSEGV itu. pairipDone di-set true DULU supaya kalau onCreate
-            // Application MC ini sendiri (tidak langsung, tapi lewat path lain) sempat memanggil balik
-            // pairipInit(), itu jadi no-op (lihat guard "pairipDone dilewati (sudah jalan)" di pairipInit()).
+            // V0.0.56 (dicoba, lalu DIBATALKAN): sempat jalanin realApplicationInit() di sini
+            // dengan dugaan "License Error" datang dari PairIP (LicenseClientV3). Ternyata
+            // "License Error" itu dari sistem licensing Minecraft SENDIRI (Play Licensing/
+            // Billing API bawaan MC), bukan dari PairIP sama sekali -- jadi realApplicationInit
+            // tidak menyelesaikan apa pun di sisi itu, dan malah membuat LicenseClient PairIP
+            // (yang sekarang jadi ter-init) mencoba menampilkan LicenseActivity miliknya sendiri
+            // lewat startActivity(), yang diblokir oleh spyContext() -> ActivityNotFoundException
+            // tak tertangkap -> crash total (lebih parah dari sekadar dialog License Error).
+            // Balik ke skip total: aman dari SIGSEGV VMRunner, dan tidak menambah crash baru.
             pairipDone = true;
-            try {
-                boolean real = realApplicationInit(base, direct);
-                Log.i("earlyPairip: realApplicationInit -> " + real
-                        + " (V0.0.56 - coba fix License Error, manualPairipInit/VMRunner tetap dilewati)");
-            } catch (Throwable t) {
-                Log.e("earlyPairip: realApplicationInit gagal (lanjut tanpa itu, seperti V0.0.36)", t);
-            }
+            Log.i("earlyPairip: pairipInit dilewati (V0.0.36 - cegah VMRunner crash)");
             Log.i("earlyPairip selesai (strategi " + strategy + ")");
         } catch (Throwable t) {
             Log.e("earlyPairip gagal", t);
