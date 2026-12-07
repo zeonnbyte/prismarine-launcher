@@ -25,6 +25,19 @@ public class XalExporter {
     private static final String TITLE_ID = "1739947436";
     private static final String PREFS_KEY = "com.microsoft.xal.crypto";
 
+    /** V0.0.84: hapus keypair lama (sebelum V0.0.82) supaya cuma ada satu keypair XAL. */
+    public static void migrateOldCryptoPrefs(Context ctx) {
+        try {
+            SharedPreferences old = ctx.getSharedPreferences("com.prismarine.xal.crypto", Context.MODE_PRIVATE);
+            if (old.getAll().isEmpty()) return;
+            old.edit().clear().commit();
+            new File(ctx.getApplicationInfo().dataDir, "shared_prefs/com.prismarine.xal.crypto.xml").delete();
+            com.prismarine.launcher.Log.i("migrateOldCryptoPrefs: prefs lama dihapus");
+        } catch (Throwable t) {
+            com.prismarine.launcher.Log.e("migrateOldCryptoPrefs gagal", t);
+        }
+    }
+
     public static void exportActiveAccount(Context ctx) {
         try {
             exportActiveAccountOrThrow(ctx);
