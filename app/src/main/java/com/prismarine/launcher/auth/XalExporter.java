@@ -181,6 +181,42 @@ public class XalExporter {
 
         com.prismarine.launcher.Log.i("XAL export: xboxLive=" + hasValidToken(authJson, "xboxLiveXstsToken") + " bedrock=" + authJson.has("bedrockXstsToken") + " playFab=" + hasValidToken(authJson, "playFabXstsToken") + " realms=" + hasValidToken(authJson, "realmsXstsToken") + " xblUser=" + hasValidToken(authJson, "xblUserToken"));
         writeDeviceIdentity(ctx, authJson);
+        dumpRedacted("XAL dump authJson", authJson);
+        dumpRedacted("XAL dump User.json", uRoot);
+    }
+
+    /** Diagnostik: tulis struktur JSON ke log launcher, nilai rahasia diganti panjangnya saja. */
+    private static void dumpRedacted(String label, JsonObject json) {
+        try {
+            com.prismarine.launcher.Log.i(label + ": " + GSON.toJson(redact(null, json)));
+        } catch (Throwable t) {
+            com.prismarine.launcher.Log.e(label + " gagal", t);
+        }
+    }
+
+    private static com.google.gson.JsonElement redact(String key, com.google.gson.JsonElement e) {
+        if (e == null || e.isJsonNull()) return e;
+        if (e.isJsonObject()) {
+            JsonObject out = new JsonObject();
+            for (java.util.Map.Entry<String, com.google.gson.JsonElement> en : e.getAsJsonObject().entrySet())
+                out.add(en.getKey(), redact(en.getKey(), en.getValue()));
+            return out;
+        }
+        if (e.isJsonArray()) {
+            JsonArray out = new JsonArray();
+            for (com.google.gson.JsonElement x : e.getAsJsonArray()) out.add(redact(key, x));
+            return out;
+        }
+        if (e.getAsJsonPrimitive().isString()) {
+            String v = e.getAsString();
+            String k = key == null ? "" : key;
+            boolean keep = k.equals("IdentityType") || k.equals("RelyingParty") || k.equals("Environment")
+                    || k.equals("Sandbox") || k.equals("TokenType") || k.equals("SubRelyingParty")
+                    || k.equals("NotAfter") || k.equals("IssueInstant") || k.equals("xal_expires")
+                    || k.equals("scopes") || k.equals("foci");
+            return new com.google.gson.JsonPrimitive(keep ? v : "<str len=" + v.length() + ">");
+        }
+        return e;
     }
 
     public static void removeAccountData(Context ctx, String userId) {
