@@ -26,6 +26,7 @@ public final class MinecraftLoader {
      * Return jumlah constructor yang berhasil jalan tanpa crash.
      */
     public static native int runCtorsSafe(String libSoPath);
+    public static native int runPairipInit(String maesdkPath, String realPairipPath);
 
     /**
      * V0.0.47: load .so lewat dlopen() mentah (libpairipcore_stub.c), BUKAN
@@ -449,6 +450,7 @@ public final class MinecraftLoader {
                 // (libpairipcore_stub.c), skip yang crash, supaya state yang di-set
                 // constructor yang AMAN tetap terpasang untuk dipakai libPlayFabMultiplayer.
                 try {
+                    try { String rp = new File(c.getFilesDir(), "mclibs/libpairipcore.so").getAbsolutePath(); Log.i("V0.0.114: runPairipInit -> " + runPairipInit(stub.getAbsolutePath(), rp)); } catch (Throwable t2) { Log.e("runPairipInit gagal (lanjut saja)", t2); }
                     int ok = runCtorsSafe(stub.getAbsolutePath());
                     Log.i("runCtorsSafe libmaesdk -> " + ok + " constructor berhasil jalan");
                 } catch (Throwable t) {

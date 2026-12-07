@@ -487,3 +487,52 @@ Java_com_prismarine_launcher_MinecraftLoader_jniFaultInfo(JNIEnv *env, jclass cl
     snprintf(buf, sizeof(buf), "fault=%p pc=%s lr=%s", (void *) jni_f_addr, a, b);
     return (*env)->NewStringUTF(env, buf);
 }
+
+/* ==== V0.0.114: jalankan DT_INIT libmaesdk dgn ExecuteProgram ASLI ==== */
+/* Offset utk MC 1.26.66.1: DT_INIT=0x41d000, slot=0x41b000, blob=0x41d058 */
+#include <link.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <string.h>
+#include <stdint.h>
+#include <sys/mman.h>
+typedef struct { const char *path; uintptr_t base; } pp_find_t;
+static int pp_cb(struct dl_phdr_info *i, size_t sz, void *d) {
+    pp_find_t *f = (pp_find_t *) d;
+    if (i->dlpi_name && strstr(i->dlpi_name, f->path)) { f->base = i->dlpi_addr; return 1; }
+    return 0;
+}
+static sigjmp_buf pp_jb;
+static void pp_sig(int s) { (void) s; siglongjmp(pp_jb, 1); }
+JNIEXPORT jint JNICALL Java_com_prismarine_launcher_MinecraftLoader_runPairipInit(
+        JNIEnv *env, jclass clazz, jstring jmaesdk, jstring jreal) {
+    const char *maesdk = (*env)->GetStringUTFChars(env, jmaesdk, 0);
+    const char *real = (*env)->GetStringUTFChars(env, jreal, 0);
+    int rc = 1;
+    pp_find_t f; f.path = maesdk; f.base = 0;
+    dl_iterate_phdr(pp_cb, &f);
+    if (!f.base) { rc = -1; goto out; }
+    void *h = dlopen(real, RTLD_NOW | RTLD_LOCAL);
+    if (!h) { rc = -2; goto out; }
+    void *fn = dlsym(h, "ExecuteProgram");
+    if (!fn) { rc = -3; goto out; }
+    if (memcmp((void *) (f.base + 0x41d058), "JinKyaHO4fByu61b", 16) != 0) { rc = -6; goto out; }
+    void **slot = (void **) (f.base + 0x41b000);
+    uintptr_t page = ((uintptr_t) slot) & ~(uintptr_t) 0xfff;
+    if (mprotect((void *) page, 0x1000, PROT_READ | PROT_WRITE) != 0) { rc = -4; goto out; }
+    *slot = fn;
+    struct sigaction sa, o1, o2, o3;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = pp_sig; sa.sa_flags = SA_NODEFER; sigemptyset(&sa.sa_mask);
+    sigaction(SIGSEGV, &sa, &o1); sigaction(SIGBUS, &sa, &o2); sigaction(SIGILL, &sa, &o3);
+    if (sigsetjmp(pp_jb, 1) == 0) {
+        ((void (*)(void)) (f.base + 0x41d000))();
+    } else {
+        rc = -5;
+    }
+    sigaction(SIGSEGV, &o1, 0); sigaction(SIGBUS, &o2, 0); sigaction(SIGILL, &o3, 0);
+out:
+    (*env)->ReleaseStringUTFChars(env, jmaesdk, maesdk);
+    (*env)->ReleaseStringUTFChars(env, jreal, real);
+    return rc;
+}
