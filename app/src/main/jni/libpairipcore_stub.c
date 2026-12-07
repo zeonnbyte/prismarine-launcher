@@ -262,6 +262,7 @@ Java_com_prismarine_launcher_MinecraftLoader_dlopenOnly(JNIEnv *env, jclass claz
 /* ------------------------------------------------------------------ */
 JNIEXPORT jint JNICALL Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe(JNIEnv *env, jclass clazz, jstring jpath, jstring jsym);
 
+JNIEXPORT jstring JNICALL Java_com_prismarine_launcher_MinecraftLoader_jniFaultInfo(JNIEnv *env, jclass clazz);
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
 {
     (void)reserved;
@@ -302,9 +303,14 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
                 "callJniOnLoadSafe",
                 "(Ljava/lang/String;Ljava/lang/String;)I",
                 (void *) Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe
+            },
+            {
+                "jniFaultInfo",
+                "()Ljava/lang/String;",
+                (void *) Java_com_prismarine_launcher_MinecraftLoader_jniFaultInfo
             }
         };
-        (*env)->RegisterNatives(env, loader, lmethods, 3);
+        (*env)->RegisterNatives(env, loader, lmethods, 4);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         (*env)->DeleteLocalRef(env, loader);
     } else if ((*env)->ExceptionCheck(env)) {
@@ -324,6 +330,7 @@ JNIEXPORT void JNI_OnUnload(JavaVM *vm, void *reserved)
 
 static int find_dynsym_value(const char *path, const char *want, uintptr_t *out);
 
+static void jni_sig_handler(int sig, siginfo_t *si, void *ctx);
 typedef jint (*jni_onload_fn)(JavaVM *, void *);
 
 JNIEXPORT jint JNICALL
@@ -351,9 +358,9 @@ Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe(JNIEnv *env, jcla
         } else {
             struct sigaction sa, old_segv, old_ill, old_bus;
             memset(&sa, 0, sizeof(sa));
-            sa.sa_handler = ctor_sig_handler;
+            sa.sa_sigaction = jni_sig_handler;
             sigemptyset(&sa.sa_mask);
-            sa.sa_flags = SA_NODEFER;
+            sa.sa_flags = SA_NODEFER | SA_SIGINFO;
             sigaction(SIGSEGV, &sa, &old_segv);
             sigaction(SIGILL, &sa, &old_ill);
             sigaction(SIGBUS, &sa, &old_bus);
@@ -436,4 +443,47 @@ static int find_dynsym_value(const char *path, const char *want, uintptr_t *out)
     free(shdrs);
     fclose(f);
     return ok;
+}
+
+static volatile uintptr_t jni_f_addr, jni_f_pc, jni_f_lr;
+
+static void jni_sig_handler(int sig, siginfo_t *si, void *ctx)
+{
+    if (ctor_in_progress) {
+        jni_f_addr = (uintptr_t) si->si_addr;
+#ifdef __arm__
+        ucontext_t *uc = (ucontext_t *) ctx;
+        jni_f_pc = uc->uc_mcontext.arm_pc;
+        jni_f_lr = uc->uc_mcontext.arm_lr;
+#else
+        (void)ctx;
+#endif
+        ctor_in_progress = 0;
+        siglongjmp(ctor_jmpbuf, sig);
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void fmt_addr(char *out, size_t n, uintptr_t a)
+{
+    Dl_info d;
+    if (a && dladdr((void *) a, &d) && d.dli_fname) {
+        const char *s = strrchr(d.dli_fname, '/');
+        snprintf(out, n, "%p=%s+0x%lx", (void *) a, s ? s + 1 : d.dli_fname,
+                 (unsigned long) (a - (uintptr_t) d.dli_fbase));
+    } else {
+        snprintf(out, n, "%p", (void *) a);
+    }
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_prismarine_launcher_MinecraftLoader_jniFaultInfo(JNIEnv *env, jclass clazz)
+{
+    (void)clazz;
+    char a[96], b[96], buf[320];
+    fmt_addr(a, sizeof(a), jni_f_pc);
+    fmt_addr(b, sizeof(b), jni_f_lr);
+    snprintf(buf, sizeof(buf), "fault=%p pc=%s lr=%s", (void *) jni_f_addr, a, b);
+    return (*env)->NewStringUTF(env, buf);
 }

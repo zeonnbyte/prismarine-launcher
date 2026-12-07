@@ -37,6 +37,7 @@ public final class MinecraftLoader {
      */
     public static native int dlopenOnly(String libSoPath);
     public static native int callJniOnLoadSafe(String libSoPath, String symbol);
+    public static native String jniFaultInfo();
     private static final String[] LIBS = {"libc++_shared.so", "libfmod.so", "libminecraftpe.so"};
 
     public static boolean processIs64() {
@@ -496,7 +497,7 @@ public final class MinecraftLoader {
                 }
                 try {
                     int r = callJniOnLoadSafe(patched.getAbsolutePath(), "JNI_OnLoaX");
-                    Log.i("V0.0.104: PlayFab JNI_OnLoad manual -> " + r);
+                    Log.i("V0.0.104: PlayFab JNI_OnLoad manual -> " + r + " " + jniFaultInfo());
                 } catch (Throwable t) {
                     Log.e("V0.0.104: PlayFab JNI_OnLoad manual gagal", t);
                 }
