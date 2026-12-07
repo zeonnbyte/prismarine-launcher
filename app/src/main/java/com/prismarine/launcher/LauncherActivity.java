@@ -20,6 +20,7 @@ import com.prismarine.launcher.auth.LauncherManagedLogin;
 import com.prismarine.launcher.auth.XalMirror;
 import com.prismarine.launcher.auth.MsftAuthManager;
 import com.prismarine.launcher.auth.MsftLoginActivity;
+import com.prismarine.launcher.auth.XalExporter;
 
 public class LauncherActivity extends Activity {
     private TextView logView;
@@ -68,6 +69,7 @@ public class LauncherActivity extends Activity {
             new Thread(() -> {
                 try {
                     // Siapkan akun Xbox sebelum launch
+                    XalExporter.migrateOldCryptoPrefs(this); // V0.0.84
                     MsftAuthManager.LaunchAccountState accountState =
                             MsftAuthManager.prepareAccountForLaunch(this);
                     if (accountState == MsftAuthManager.LaunchAccountState.NO_ACCOUNT) {

@@ -1280,6 +1280,7 @@ public final class MinecraftLoader {
                     attempts++;
                     if (patched) {
                         Log.i("licensePatcher: OK setelah " + attempts + " percobaan");
+                        break; // V0.0.84: berhenti setelah patch berhasil
                     }
                 } catch (InterruptedException e) {
                     break;
