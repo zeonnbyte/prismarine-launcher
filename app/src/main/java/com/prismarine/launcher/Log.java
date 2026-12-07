@@ -210,7 +210,7 @@ public final class Log {
     public static void dumpLogcat() {
         new Thread(() -> {
             try {
-                Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "2500")
+                Process p = new ProcessBuilder("logcat", "-d", "-v", "threadtime", "-t", "30000")
                         .redirectErrorStream(true).start();
                 ByteArrayOutputStream bo = new ByteArrayOutputStream();
                 try (InputStream in = p.getInputStream()) {
@@ -229,7 +229,21 @@ public final class Log {
                         fo.write(data);
                     } catch (Throwable ignored) { }
                 }
-                String crash = extractCrash(new String(data, "UTF-8"));
+                // V0.0.102: logcat dibanjiri spam Braze, jadi simpan baris XAL/login terpisah ke xal-last.log
+                String all = new String(data, "UTF-8");
+                StringBuilder xb = new StringBuilder();
+                java.util.regex.Pattern xp = java.util.regex.Pattern.compile(
+                        "(?i)xal|xbl|xsts|mooshroom|BrowserLaunch|WebKitWebView|IntentHandler|msa|sign.?in|login|auth|device token|title token|ecdsa");
+                for (String ln : all.split("\n")) {
+                    if (ln.contains("Braze")) continue;
+                    if (xp.matcher(ln).find()) xb.append(ln).append('\n');
+                }
+                for (File dir : dirs) {
+                    try (FileOutputStream fo = new FileOutputStream(new File(dir, "xal-last.log"))) {
+                        fo.write(xb.toString().getBytes("UTF-8"));
+                    } catch (Throwable ignored) { }
+                }
+                String crash = extractCrash(all);
                 crash = crash + exportCrashDumps(dirs);
                 for (File dir : dirs) {
                     try (FileOutputStream fo = new FileOutputStream(new File(dir, "crash-last.log"))) {

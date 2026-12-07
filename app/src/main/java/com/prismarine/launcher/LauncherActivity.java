@@ -68,8 +68,26 @@ public class LauncherActivity extends Activity {
             Toast.makeText(this, "Menyiapkan Minecraft...", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 try {
-                    // V0.0.100: login NATIVE, tanpa cache XAL palsu
-                    XalExporter.resetForNativeLogin(this);
+                    // V0.0.102: akun launcher -> cache XAL (path dibaca Storage pengganti)
+                    XalExporter.migrateOldCryptoPrefs(this);
+                    MsftAuthManager.LaunchAccountState accountState =
+                            MsftAuthManager.prepareAccountForLaunch(this);
+                    if (accountState == MsftAuthManager.LaunchAccountState.NO_ACCOUNT) {
+                        runOnUiThread(() -> {
+                            play.setEnabled(true);
+                            startActivityForResult(new Intent(this, com.prismarine.launcher.auth.MsftLoginActivity.class), 1001);
+                        });
+                        return;
+                    }
+                    if (accountState == MsftAuthManager.LaunchAccountState.SIGNED_OUT_OFFLINE) {
+                        runOnUiThread(() -> {
+                            play.setEnabled(true);
+                            Toast.makeText(this, "Tidak ada koneksi dan sesi offline tidak tersedia. Login dulu.", Toast.LENGTH_LONG).show();
+                        });
+                        return;
+                    }
+                    MsftAccountStore.MsftAccount act = MsftAccountStore.getActive(this);
+                    if (act != null) XalExporter.exportActiveAccountOrThrow(this);
                     File dir = MinecraftLoader.extract(this);
                     Log.i("extract OK -> " + dir);
                     runOnUiThread(() -> {
