@@ -346,7 +346,7 @@ public class XalExporter {
         // Utoken 14 hari -> IssueInstant jatuh di MASA DEPAN (+7 jam / +3,6 hari) dan token
         // ditolak XAL native. Pakai lifetime asli dan jangan pernah lewat dari "sekarang".
         long lifetimeMs = "Utoken".equals(identityType) ? 14L * 24 * 60 * 60 * 1000L : 16L * 60 * 60 * 1000L;
-        long issueMs = Math.min(expireTimeMs - lifetimeMs, System.currentTimeMillis() - 60 * 1000L);
+        long issueMs = System.currentTimeMillis() - 60 * 1000L;
         data.addProperty("IssueInstant", formatDate(issueMs));
         data.addProperty("ClientAttested", false);
         data.add("DisplayClaims", displayClaims);

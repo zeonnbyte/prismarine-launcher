@@ -73,7 +73,7 @@ public final class MsftAuthManager {
     private static final long MAX_TRANSIENT_RETRY_DELAY_MS = 10000L;
     private static final int ACCOUNT_NETWORK_RETRY_COUNT = 4;
     private static final long TOKEN_EXPIRY_MARGIN_MS = 5 * 60 * 1000L;
-    private static final long XSTS_REFRESH_MARGIN_MS = 6L * 60 * 60 * 1000L;
+    private static final long XSTS_REFRESH_MARGIN_MS = 20L * 60 * 60 * 1000L;
     private static final long MSA_REFRESH_MARGIN_MS = 60L * 60 * 1000L;
     private static final long LONG_TOKEN_REFRESH_MARGIN_MS = 24L * 60 * 60 * 1000L;
 
