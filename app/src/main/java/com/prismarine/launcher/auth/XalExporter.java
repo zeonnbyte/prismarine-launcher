@@ -173,6 +173,7 @@ public class XalExporter {
         if (hasValidToken(authJson, "xboxLiveXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "http://xboxlive.com", msaUserId, gamertag, xuid, authJson.getAsJsonObject("xboxLiveXstsToken")));
         if (hasValidToken(authJson, "playFabXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://b980a380.minecraft.playfabapi.com/", msaUserId, gamertag, xuid, authJson.getAsJsonObject("playFabXstsToken")));
         if (hasValidToken(authJson, "realmsXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://pocket.realms.minecraft.net/", msaUserId, gamertag, xuid, authJson.getAsJsonObject("realmsXstsToken")));
+        if (hasValidToken(authJson, "bedrockXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://multiplayer.minecraft.net/", msaUserId, gamertag, xuid, authJson.getAsJsonObject("bedrockXstsToken")));
         if (hasValidToken(authJson, "xblUserToken")) tokens.add(buildXstsEnvelope("Utoken", "http://auth.xboxlive.com", msaUserId, gamertag, xuid, authJson.getAsJsonObject("xblUserToken")));
         uRoot.add("tokens", tokens);
         writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64User + ".json"), uRoot);
