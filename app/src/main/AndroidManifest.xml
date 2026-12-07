@@ -53,5 +53,35 @@
             android:label="Login Microsoft"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
+
+        <!-- XAL: login Microsoft interaktif milik Minecraft (diambil dari manifest MC 1.26.66.1) -->
+        <activity
+            android:name="com.microsoft.xal.browser.IntentHandler"
+            android:exported="true"
+            android:process="com.mojang.minecraftpe"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:alwaysRetainTaskState="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <data android:scheme="ms-xal-0000000048183522" android:host="auth" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name="com.microsoft.xal.browser.BrowserLaunchActivity"
+            android:exported="false"
+            android:process="com.mojang.minecraftpe"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:alwaysRetainTaskState="true" />
+        <activity
+            android:name="com.microsoft.xal.browser.WebKitWebViewController"
+            android:exported="false"
+            android:process="com.mojang.minecraftpe"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:alwaysRetainTaskState="true" />
     </application>
 </manifest>
