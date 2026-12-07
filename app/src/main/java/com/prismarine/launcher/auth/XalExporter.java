@@ -38,6 +38,22 @@ public class XalExporter {
         }
     }
 
+    /** V0.0.100: bersihkan cache XAL palsu SEKALI, XAL native bikin cache sendiri. */
+    public static void resetForNativeLogin(Context ctx) {
+        try {
+            SharedPreferences flag = ctx.getSharedPreferences("prismarine_native_login", Context.MODE_PRIVATE);
+            if (flag.getBoolean("reset_v100", false)) return;
+            XalMirror.clean(ctx);
+            deleteDirectory(new File(ctx.getFilesDir(), "xal"));
+            ctx.getSharedPreferences(PREFS_KEY, Context.MODE_PRIVATE).edit().clear().commit();
+            new File(ctx.getApplicationInfo().dataDir, "shared_prefs/" + PREFS_KEY + ".xml").delete();
+            flag.edit().putBoolean("reset_v100", true).commit();
+            com.prismarine.launcher.Log.i("resetForNativeLogin: cache XAL dibersihkan");
+        } catch (Throwable t) {
+            com.prismarine.launcher.Log.e("resetForNativeLogin gagal", t);
+        }
+    }
+
     public static void exportActiveAccount(Context ctx) {
         try {
             exportActiveAccountOrThrow(ctx);

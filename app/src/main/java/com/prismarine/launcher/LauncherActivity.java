@@ -68,29 +68,9 @@ public class LauncherActivity extends Activity {
             Toast.makeText(this, "Menyiapkan Minecraft...", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
                 try {
-                    // Siapkan akun Xbox sebelum launch
-                    XalExporter.migrateOldCryptoPrefs(this); // V0.0.84
-                    XalMirror.syncBack(this);
-                    MsftAuthManager.LaunchAccountState accountState =
-                            MsftAuthManager.prepareAccountForLaunch(this);
-                    if (accountState == MsftAuthManager.LaunchAccountState.NO_ACCOUNT) {
-                        runOnUiThread(() -> {
-                            play.setEnabled(true);
-                            startActivityForResult(new Intent(this, MsftLoginActivity.class), 1001);
-                        });
-                        return;
-                    }
-                    if (accountState == MsftAuthManager.LaunchAccountState.SIGNED_OUT_OFFLINE) {
-                        runOnUiThread(() -> {
-                            play.setEnabled(true);
-                            Toast.makeText(this, "Tidak ada koneksi dan sesi offline tidak tersedia. Login dulu.", Toast.LENGTH_LONG).show();
-                        });
-                        return;
-                    }
-
+                    // V0.0.100: login NATIVE, tanpa cache XAL palsu
+                    XalExporter.resetForNativeLogin(this);
                     File dir = MinecraftLoader.extract(this);
-                    LauncherManagedLogin.enable(this);
-                    XalMirror.sync(this);
                     Log.i("extract OK -> " + dir);
                     runOnUiThread(() -> {
                         play.setEnabled(true);

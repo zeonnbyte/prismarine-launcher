@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.99
+# Prismarine Launcher V0.0.100
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -18,6 +18,9 @@ gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
 Hasil build otomatis muncul di tab Releases (tag V0.0.30).
+
+## V0.0.100: login native XAL
+Token Xbox tidak lagi diekspor. Cache palsu dibersihkan sekali, login lewat tombol Sign in di dalam Minecraft.
 
 ## V0.0.30: spoof signature PackageManager
 Ditambahkan `spoofPm()` di MinecraftLoader.java — proxy `PackageManager` yang
