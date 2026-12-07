@@ -190,6 +190,8 @@ public final class MinecraftLoader {
      * prepareGame() SEBELUM ini, karena MainActivity.onCreate() langsung manggil native
      * method begitu dibuat.
      */
+    private static volatile boolean mainCreated = false;
+
     public static void installActivityRedirect(Context base) {
         try {
             Class<?> atClass = Class.forName("android.app.ActivityThread");
@@ -205,8 +207,13 @@ public final class MinecraftLoader {
                         throws InstantiationException, IllegalAccessException, ClassNotFoundException {
                     if ("com.prismarine.launcher.GameActivity".equals(className)) {
                         Log.i("redirect activity: GameActivity -> com.mojang.minecraftpe.MainActivity");
+                        if (mainCreated) {
+                            Log.i("MainActivity sudah ada, instance kedua diblok");
+                            return super.newActivity(cl, className, intent);
+                        }
                         GameFirebase.init(GameFirebase.ctx, cl);
                         try {
+                            mainCreated = true;
                             return (android.app.Activity) cl.loadClass("com.mojang.minecraftpe.MainActivity")
                                     .newInstance();
                         } catch (Throwable t) {
@@ -221,6 +228,7 @@ public final class MinecraftLoader {
                 // punya tema itu, jadi pakai tema MILIK Minecraft (resource id dari APK MC).
                 @Override
                 public void callActivityOnCreate(android.app.Activity a, android.os.Bundle b) {
+                    if (a instanceof com.prismarine.launcher.GameActivity) { a.finish(); return; }
                     applyMcTheme(a);
                     super.callActivityOnCreate(a, b);
                 }
@@ -228,6 +236,7 @@ public final class MinecraftLoader {
                 @Override
                 public void callActivityOnCreate(android.app.Activity a, android.os.Bundle b,
                                                  android.os.PersistableBundle pb) {
+                    if (a instanceof com.prismarine.launcher.GameActivity) { a.finish(); return; }
                     applyMcTheme(a);
                     super.callActivityOnCreate(a, b, pb);
                 }
@@ -1279,7 +1288,7 @@ public final class MinecraftLoader {
                     patched = tryPatchLicense(cl);
                     attempts++;
                     if (patched) {
-                        Log.i("licensePatcher: OK setelah " + attempts + " percobaan"); // V0.0.85: tidak break, terus jaga sampai game selesai load
+                        if (attempts == 1 || attempts % 100 == 0) Log.i("licensePatcher: OK setelah " + attempts + " percobaan"); // V0.0.85: tidak break, terus jaga sampai game selesai load
                         
                     }
                 } catch (InterruptedException e) {
