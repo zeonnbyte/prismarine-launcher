@@ -433,12 +433,17 @@ public final class MsftAuthManager {
 
     private static MsftAccountStore.MsftAccount saveAccountOrThrow(
             Context context, BedrockAuthManager authManager, BooleanSupplier cancelled) throws Exception {
+        return saveAccountOrThrow(context, authManager, cancelled, true);
+    }
+
+    private static MsftAccountStore.MsftAccount saveAccountOrThrow(
+            Context context, BedrockAuthManager authManager, BooleanSupplier cancelled, boolean refresh) throws Exception {
         ensureNotCancelled(cancelled);
         if (context == null || authManager == null) {
             throw new IllegalArgumentException("Authentication result is missing.");
         }
 
-        refreshXalCredentials(authManager, cancelled);
+        if (refresh) refreshXalCredentials(authManager, cancelled);
         XblUserProfile profile = authManager.getXboxUserProfile().getUpToDate();
         MinecraftCertificateChain certificateChain = authManager.getMinecraftCertificateChain().getUpToDate();
 
@@ -470,6 +475,14 @@ public final class MsftAuthManager {
             throw new IllegalStateException("The Microsoft account could not be saved.");
         }
         return account;
+    }
+
+    /** V0.0.101: setelah login baru token sudah segar, jangan refresh ulang semuanya. */
+    public static MsftAccountStore.MsftAccount saveFreshLogin(Context context, BedrockAuthManager authManager) throws Exception {
+        MsftAccountStore.MsftAccount account = saveAccountOrThrow(context, authManager, null, false);
+        MsftAccountStore.setActive(context, account.id);
+        MsftAccountStore.MsftAccount active = MsftAccountStore.find(context, account.id);
+        return active != null ? active : account;
     }
 
     public static void saveAccount(Context context, BedrockAuthManager authManager) {

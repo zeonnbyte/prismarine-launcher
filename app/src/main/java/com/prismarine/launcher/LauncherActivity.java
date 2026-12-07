@@ -108,8 +108,7 @@ public class LauncherActivity extends Activity {
         } else {
             loginBtn.setText("Login Xbox / Microsoft");
         }
-        loginBtn.setOnClickListener(v ->
-                startActivityForResult(new Intent(this, MsftLoginActivity.class), 1001));
+        loginBtn.setOnClickListener(v -> showAccounts());
 
         root.addView(info);
         root.addView(play);
@@ -121,6 +120,40 @@ public class LauncherActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(root);
         setContentView(sv);
+    }
+
+    /** V0.0.101: kelola akun (pakai, hapus, tambah). */
+    private void showAccounts() {
+        final java.util.List<MsftAccountStore.MsftAccount> accounts = MsftAccountStore.list(this);
+        if (accounts.isEmpty()) {
+            startActivityForResult(new Intent(this, MsftLoginActivity.class), 1001);
+            return;
+        }
+        String[] names = new String[accounts.size()];
+        int checked = 0;
+        for (int i = 0; i < names.length; i++) {
+            MsftAccountStore.MsftAccount a = accounts.get(i);
+            String n = a.xboxGamertag != null ? a.xboxGamertag : a.minecraftUsername;
+            names[i] = (a.active ? "\u2713 " : "") + n;
+            if (a.active) checked = i;
+        }
+        final int[] sel = {checked};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Kelola akun")
+                .setSingleChoiceItems(names, checked, (d, w) -> sel[0] = w)
+                .setPositiveButton("Pakai", (d, w) -> {
+                    try { MsftAccountStore.setActive(this, accounts.get(sel[0]).id); }
+                    catch (Throwable t) { Toast.makeText(this, "Gagal: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
+                    recreate();
+                })
+                .setNegativeButton("Hapus", (d, w) -> {
+                    try { MsftAccountStore.remove(this, accounts.get(sel[0]).id); }
+                    catch (Throwable t) { Toast.makeText(this, "Gagal: " + t.getMessage(), Toast.LENGTH_LONG).show(); }
+                    recreate();
+                })
+                .setNeutralButton("Tambah akun", (d, w) ->
+                        startActivityForResult(new Intent(this, MsftLoginActivity.class), 1001))
+                .show();
     }
 
     @Override

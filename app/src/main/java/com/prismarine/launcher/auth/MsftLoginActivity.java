@@ -76,13 +76,14 @@ public class MsftLoginActivity extends Activity {
             try {
                 net.raphimc.minecraftauth.bedrock.BedrockAuthManager authManager =
                         MsftAuthManager.loginWithCode(code);
-                MsftAuthManager.saveAccountAndActivate(MsftLoginActivity.this, authManager);
+                MsftAuthManager.saveFreshLogin(MsftLoginActivity.this, authManager);
                 handler.post(() -> {
                     Toast.makeText(this, "Login berhasil!", Toast.LENGTH_SHORT).show();
                     setResult(RESULT_OK);
                     finish();
                 });
-            } catch (Exception e) {
+            } catch (Throwable e) {
+                com.prismarine.launcher.Log.e("Login gagal", e);
                 handler.post(() -> showError(MsftAuthManager.describeError(e)));
             }
         }, "msft-login");
@@ -141,17 +142,18 @@ public class MsftLoginActivity extends Activity {
                                     switch (state) {
                                         case WAITING: statusText.setText("Menunggu login..."); break;
                                         case RETRYING: statusText.setText("Mencoba ulang..."); break;
-                                        case AUTHORIZED: statusText.setText("Authorized!"); break;
+                                        case AUTHORIZED: statusText.setText("Authorized! Memproses akun Xbox, tunggu sampai 30 detik..."); copyBtn.setEnabled(false); break;
                                     }
                                 })
                         );
-                MsftAuthManager.saveAccountAndActivate(MsftLoginActivity.this, authManager);
+                MsftAuthManager.saveFreshLogin(MsftLoginActivity.this, authManager);
                 handler.post(() -> {
                     Toast.makeText(this, "Login berhasil!", Toast.LENGTH_SHORT).show();
                     setResult(RESULT_OK);
                     finish();
                 });
-            } catch (Exception e) {
+            } catch (Throwable e) {
+                com.prismarine.launcher.Log.e("Login device code gagal", e);
                 if (!cancelled[0]) handler.post(() -> showError(MsftAuthManager.describeError(e)));
             }
         }, "msft-device-login");

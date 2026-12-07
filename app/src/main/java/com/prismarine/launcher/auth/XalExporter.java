@@ -23,6 +23,8 @@ public class XalExporter {
     private static final String TAG = "XalExporter";
     private static final Gson GSON = new Gson();
     private static final String TITLE_ID = "1739947436";
+    /** V0.0.101: false = jangan memalsukan cache XAL (login native). */
+    public static final boolean FORGE_ENABLED = false;
     private static final String PREFS_KEY = "com.microsoft.xal.crypto";
 
     /** V0.0.84: hapus keypair lama (sebelum V0.0.82) supaya cuma ada satu keypair XAL. */
@@ -64,6 +66,7 @@ public class XalExporter {
     }
 
     public static void exportActiveAccountOrThrow(Context ctx) {
+        if (!FORGE_ENABLED) return;
         MsftAccountStore.MsftAccount active = MsftAccountStore.getActive(ctx);
         if (active == null || active.serializedAuthManager == null) {
             clearXalData(ctx);
@@ -74,6 +77,7 @@ public class XalExporter {
     }
 
     public static boolean prepareCachedAccount(Context ctx, MsftAccountStore.MsftAccount account) {
+        if (!FORGE_ENABLED) return true;
         try {
             return prepareCachedAccountOrThrow(ctx, account);
         } catch (RuntimeException error) {
