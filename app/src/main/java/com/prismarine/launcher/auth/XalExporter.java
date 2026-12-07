@@ -177,6 +177,7 @@ public class XalExporter {
         if (hasValidToken(authJson, "xblUserToken")) tokens.add(buildXstsEnvelope("Utoken", "http://auth.xboxlive.com", msaUserId, gamertag, xuid, authJson.getAsJsonObject("xblUserToken")));
         uRoot.add("tokens", tokens);
         writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64User + ".json"), uRoot);
+        writeDeviceAndTitleTokens(userDir, authJson, tid);
         com.prismarine.launcher.Log.i("XAL deviceId: " + (authJson.has("deviceId") ? authJson.get("deviceId").getAsString().substring(0, 8) : "none"));
 
         com.prismarine.launcher.Log.i("XAL export: xboxLive=" + hasValidToken(authJson, "xboxLiveXstsToken") + " bedrock=" + authJson.has("bedrockXstsToken") + " playFab=" + hasValidToken(authJson, "playFabXstsToken") + " realms=" + hasValidToken(authJson, "realmsXstsToken") + " xblUser=" + hasValidToken(authJson, "xblUserToken"));
@@ -217,6 +218,50 @@ public class XalExporter {
             return new com.google.gson.JsonPrimitive(keep ? v : "<str len=" + v.length() + ">");
         }
         return e;
+    }
+
+    private static void writeDeviceAndTitleTokens(File userDir, JsonObject authJson, String tid) {
+        try {
+            if (hasValidToken(authJson, "xblDeviceToken")) {
+                JsonObject t = authJson.getAsJsonObject("xblDeviceToken");
+                JsonObject xdi = new JsonObject();
+                xdi.addProperty("did", stringValue(t, "deviceId"));
+                JsonObject claims = new JsonObject();
+                claims.add("xdi", xdi);
+                writeJson(new File(userDir, "Xal.Production.RETAIL.D"), plainEnvelope("Dtoken", t, claims));
+            }
+            if (hasValidToken(authJson, "xblTitleToken")) {
+                JsonObject t = authJson.getAsJsonObject("xblTitleToken");
+                JsonObject xti = new JsonObject();
+                xti.addProperty("tid", stringValue(t, "titleId"));
+                JsonObject claims = new JsonObject();
+                claims.add("xti", xti);
+                writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.T"), plainEnvelope("Ttoken", t, claims));
+            }
+        } catch (Throwable e) {
+            com.prismarine.launcher.Log.e("tulis token D/T gagal", e);
+        }
+    }
+
+    private static JsonObject plainEnvelope(String identityType, JsonObject tokenObj, JsonObject claims) {
+        long expireMs = tokenObj.get("expireTimeMs").getAsLong();
+        long issueMs = Math.min(expireMs - 14L * 24 * 60 * 60 * 1000L, System.currentTimeMillis() - 60 * 1000L);
+        JsonObject data = new JsonObject();
+        data.addProperty("Token", stringValue(tokenObj, "token"));
+        data.addProperty("NotAfter", formatDate(expireMs));
+        data.addProperty("IssueInstant", formatDate(issueMs));
+        data.addProperty("ClientAttested", false);
+        data.add("DisplayClaims", claims);
+        JsonObject env = new JsonObject();
+        env.addProperty("IdentityType", identityType);
+        env.addProperty("Environment", "Production");
+        env.addProperty("Sandbox", "RETAIL");
+        env.addProperty("TokenType", "JWT");
+        env.addProperty("RelyingParty", "http://auth.xboxlive.com");
+        env.addProperty("SubRelyingParty", "");
+        env.add("TokenData", data);
+        com.prismarine.launcher.Log.i("XAL " + identityType + " diekspor");
+        return env;
     }
 
     public static void removeAccountData(Context ctx, String userId) {
