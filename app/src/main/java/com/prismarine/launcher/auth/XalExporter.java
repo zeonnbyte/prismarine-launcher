@@ -23,7 +23,7 @@ public class XalExporter {
     private static final String TAG = "XalExporter";
     private static final Gson GSON = new Gson();
     private static final String TITLE_ID = "1739947436";
-    private static final String PREFS_KEY = "com.prismarine.xal.crypto";
+    private static final String PREFS_KEY = "com.microsoft.xal.crypto";
 
     public static void exportActiveAccount(Context ctx) {
         try {
