@@ -42,6 +42,7 @@ public class App extends Application {
                 // V0.0.48: siapkan dex/asset/lib di sini, SEBELUM MainActivity asli
                 // di-instantiate oleh Instrumentation yang sudah di-redirect.
                 MinecraftLoader.prepareGame(this);
+                MinecraftLoader.startXalDiag(this);
             } catch (Throwable t) {
                 Log.e("prepareGame gagal", t);
             }

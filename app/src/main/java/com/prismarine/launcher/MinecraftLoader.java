@@ -1434,6 +1434,46 @@ public final class MinecraftLoader {
         loadWithDeps(dir, "libminecraftpe.so", loaded, 0);
     }
 
+    public static void startXalDiag(final Context c) {
+        new Thread(() -> {
+            try { Thread.sleep(8000); } catch (InterruptedException e) { return; }
+            ClassLoader cl = c.getClassLoader();
+            File dir = c.getFilesDir();
+            try {
+                Class<?> st = Class.forName("com.microsoft.xal.androidjava.Storage", false, cl);
+                Object p = st.getMethod("getStoragePath", Context.class).invoke(null, c);
+                Log.i("xalDiag: Storage.getStoragePath = " + p);
+                dir = new File(String.valueOf(p));
+                String[] l = dir.list();
+                Log.i("xalDiag: isi path = " + (l == null ? "null" : java.util.Arrays.toString(l)));
+            } catch (Throwable t) { Log.e("xalDiag: Storage gagal", t); }
+            try {
+                Class<?> ec = Class.forName("com.microsoft.xal.crypto.Ecdsa", false, cl);
+                Object e = ec.getMethod("restoreKeyAndId", Context.class).invoke(null, c);
+                Log.i("xalDiag: Ecdsa.restoreKeyAndId = " + (e == null ? "NULL (prefs kosong/rusak)" : "OK id=" + ec.getMethod("getUniqueId").invoke(e)));
+            } catch (Throwable t) { Log.e("xalDiag: Ecdsa gagal", t); }
+            try {
+                File[] fs = dir.listFiles();
+                if (fs != null) for (File f : fs) {
+                    if (!f.getName().contains(".RETAIL.User.")) continue;
+                    byte[] buf = new byte[(int) f.length()];
+                    try (java.io.FileInputStream in = new java.io.FileInputStream(f)) { in.read(buf); }
+                    org.json.JSONArray arr = new org.json.JSONObject(new String(buf, "UTF-8")).getJSONArray("tokens");
+                    for (int i = 0; i < arr.length(); i++) {
+                        org.json.JSONObject o = arr.getJSONObject(i);
+                        Log.i("xalDiag: token " + o.optString("RelyingParty") + " notAfter=" + o.getJSONObject("TokenData").optString("NotAfter"));
+                    }
+                }
+                Log.i("xalDiag: sekarang UTC = " + new java.util.Date());
+            } catch (Throwable t) { Log.e("xalDiag: baca token gagal", t); }
+            try {
+                java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://user.auth.xboxlive.com/").openConnection();
+                h.setConnectTimeout(8000); h.setReadTimeout(8000);
+                Log.i("xalDiag: HTTPS xbox code=" + h.getResponseCode());
+            } catch (Throwable t) { Log.e("xalDiag: HTTPS gagal", t); }
+        }, "xal-diag").start();
+    }
+
     private static void logElf(File dir, String name) {
         ElfInfo i = ElfInfo.read(new File(dir, name));
         Log.i(name + ": " + (i == null ? "tidak terbaca" : i.summary()));
