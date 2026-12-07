@@ -322,6 +322,8 @@ JNIEXPORT void JNI_OnUnload(JavaVM *vm, void *reserved)
     (void)vm; (void)reserved;
 }
 
+static int find_dynsym_value(const char *path, const char *want, uintptr_t *out);
+
 typedef jint (*jni_onload_fn)(JavaVM *, void *);
 
 JNIEXPORT jint JNICALL
@@ -340,7 +342,7 @@ Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe(JNIEnv *env, jcla
         LOGE("callJniOnLoadSafe: %s belum ke-load", path);
         result = -2;
     } else {
-        jni_onload_fn fn = (jni_onload_fn) dlsym(h, sym);
+        jni_onload_fn fn = NULL; uintptr_t off = 0, base = find_module_base(path); if (base && find_dynsym_value(path, sym, &off)) fn = (jni_onload_fn) (base + off);
         JavaVM *vm = NULL;
         (*env)->GetJavaVM(env, &vm);
         if (!fn || !vm) {
@@ -376,4 +378,62 @@ Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe(JNIEnv *env, jcla
     (*env)->ReleaseStringUTFChars(env, jpath, path);
     (*env)->ReleaseStringUTFChars(env, jsym, sym);
     return result;
+}
+
+/* Cari simbol di .dynsym lewat section header (dlsym gagal karena hash table lama) */
+static int find_dynsym_value(const char *path, const char *want, uintptr_t *out)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    unsigned char eh[52];
+    if (fread(eh, 1, sizeof(eh), f) != sizeof(eh) || eh[0] != 0x7f || eh[1] != 'E'
+        || eh[2] != 'L' || eh[3] != 'F' || eh[4] != 1) { fclose(f); return 0; }
+    uint32_t shoff = *(uint32_t *)(eh + 0x20);
+    uint16_t shentsize = *(uint16_t *)(eh + 0x2e);
+    uint16_t shnum = *(uint16_t *)(eh + 0x30);
+    if (shoff == 0 || shnum == 0) { fclose(f); return 0; }
+    unsigned char *shdrs = (unsigned char *) malloc((size_t) shentsize * shnum);
+    if (!shdrs) { fclose(f); return 0; }
+    fseek(f, shoff, SEEK_SET);
+    if (fread(shdrs, shentsize, shnum, f) != shnum) { free(shdrs); fclose(f); return 0; }
+
+    int ok = 0;
+    for (int i = 0; i < shnum && !ok; i++) {
+        unsigned char *sh = shdrs + (size_t) i * shentsize;
+        if (*(uint32_t *)(sh + 0x04) != 11) continue; /* SHT_DYNSYM */
+        uint32_t symoff = *(uint32_t *)(sh + 0x10);
+        uint32_t symsz = *(uint32_t *)(sh + 0x14);
+        uint32_t link = *(uint32_t *)(sh + 0x18);
+        uint32_t entsz = *(uint32_t *)(sh + 0x24);
+        if (link >= shnum || entsz < 16) continue;
+        unsigned char *st = shdrs + (size_t) link * shentsize;
+        uint32_t stroff = *(uint32_t *)(st + 0x10);
+        uint32_t strsz = *(uint32_t *)(st + 0x14);
+        char *strs = (char *) malloc(strsz + 1);
+        unsigned char *syms = (unsigned char *) malloc(symsz);
+        if (strs && syms) {
+            fseek(f, stroff, SEEK_SET);
+            int r1 = fread(strs, 1, strsz, f) == strsz;
+            fseek(f, symoff, SEEK_SET);
+            int r2 = fread(syms, 1, symsz, f) == symsz;
+            if (r1 && r2) {
+                strs[strsz] = 0;
+                for (uint32_t k = 0; k < symsz / entsz; k++) {
+                    unsigned char *sy = syms + (size_t) k * entsz;
+                    uint32_t nm = *(uint32_t *)(sy + 0);
+                    uint32_t val = *(uint32_t *)(sy + 4);
+                    if (nm < strsz && val && strcmp(strs + nm, want) == 0) {
+                        *out = (uintptr_t) val;
+                        ok = 1;
+                        break;
+                    }
+                }
+            }
+        }
+        free(strs);
+        free(syms);
+    }
+    free(shdrs);
+    fclose(f);
+    return ok;
 }
