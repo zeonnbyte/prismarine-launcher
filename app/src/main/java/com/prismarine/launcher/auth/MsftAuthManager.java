@@ -73,6 +73,9 @@ public final class MsftAuthManager {
     private static final long MAX_TRANSIENT_RETRY_DELAY_MS = 10000L;
     private static final int ACCOUNT_NETWORK_RETRY_COUNT = 4;
     private static final long TOKEN_EXPIRY_MARGIN_MS = 5 * 60 * 1000L;
+    private static final long XSTS_REFRESH_MARGIN_MS = 6L * 60 * 60 * 1000L;
+    private static final long MSA_REFRESH_MARGIN_MS = 60L * 60 * 1000L;
+    private static final long LONG_TOKEN_REFRESH_MARGIN_MS = 24L * 60 * 60 * 1000L;
 
     public static final String DEFAULT_CLIENT_ID = MsaConstants.BEDROCK_ANDROID_TITLE_ID;
     public static final String DEFAULT_SCOPE = MsaConstants.SCOPE_TITLE_AUTH;
@@ -337,9 +340,10 @@ public final class MsftAuthManager {
         return refreshed;
     }
 
-    private static <T extends Expirable> T refreshToken(Holder<T> holder) throws IOException {
+    private static <T extends Expirable> T refreshToken(Holder<T> holder) throws IOException { return refreshToken(holder, TOKEN_EXPIRY_MARGIN_MS); }
+    private static <T extends Expirable> T refreshToken(Holder<T> holder, long marginMs) throws IOException {
         T token = holder.getCached();
-        if (token == null || token.getExpireTimeMs() <= System.currentTimeMillis() + TOKEN_EXPIRY_MARGIN_MS) {
+        if (token == null || token.getExpireTimeMs() <= System.currentTimeMillis() + marginMs) {
             return holder.refresh();
         }
         return token;
@@ -350,7 +354,7 @@ public final class MsftAuthManager {
         if (token == null) {
             throw new IllegalStateException("Microsoft credentials are missing. Sign in again from Accounts.");
         }
-        if (token.getExpireTimeMs() > System.currentTimeMillis() + TOKEN_EXPIRY_MARGIN_MS) return;
+        if (token.getExpireTimeMs() > System.currentTimeMillis() + MSA_REFRESH_MARGIN_MS) return;
         if (TextUtils.isEmpty(token.getRefreshToken())) {
             throw new IllegalStateException("The Microsoft session cannot be refreshed. Sign in again from Accounts.");
         }
@@ -370,28 +374,28 @@ public final class MsftAuthManager {
         ensureNotCancelled(cancelled);
         refreshMsaToken(authManager);
         ensureNotCancelled(cancelled);
-        refreshToken(authManager.getXblDeviceToken());
+        refreshToken(authManager.getXblDeviceToken(), LONG_TOKEN_REFRESH_MARGIN_MS);
         ensureNotCancelled(cancelled);
-        refreshToken(authManager.getXblUserToken());
+        refreshToken(authManager.getXblUserToken(), LONG_TOKEN_REFRESH_MARGIN_MS);
         ensureNotCancelled(cancelled);
         if (authManager.getMsaApplicationConfig().isTitleClientId()) {
-            refreshToken(authManager.getXblTitleToken());
+            refreshToken(authManager.getXblTitleToken(), LONG_TOKEN_REFRESH_MARGIN_MS);
         }
         ensureNotCancelled(cancelled);
-        refreshToken(authManager.getBedrockXstsToken());
+        refreshToken(authManager.getBedrockXstsToken(), XSTS_REFRESH_MARGIN_MS);
         ensureNotCancelled(cancelled);
-        refreshToken(authManager.getXboxLiveXstsToken());
+        refreshToken(authManager.getXboxLiveXstsToken(), XSTS_REFRESH_MARGIN_MS);
         ensureNotCancelled(cancelled);
         refreshToken(authManager.getMinecraftCertificateChain());
         ensureNotCancelled(cancelled);
         try {
-            refreshToken(authManager.getPlayFabXstsToken());
+            refreshToken(authManager.getPlayFabXstsToken(), XSTS_REFRESH_MARGIN_MS);
         } catch (IOException error) {
             Log.w(TAG, "PlayFab token unavailable", error);
         }
         ensureNotCancelled(cancelled);
         try {
-            refreshToken(authManager.getRealmsXstsToken());
+            refreshToken(authManager.getRealmsXstsToken(), XSTS_REFRESH_MARGIN_MS);
         } catch (IOException error) {
             Log.w(TAG, "Realms token unavailable", error);
         }

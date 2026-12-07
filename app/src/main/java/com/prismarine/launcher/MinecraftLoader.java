@@ -1494,6 +1494,26 @@ public final class MinecraftLoader {
                 h.setConnectTimeout(8000); h.setReadTimeout(8000);
                 Log.i("xalDiag: HTTPS xbox code=" + h.getResponseCode());
             } catch (Throwable t) { Log.e("xalDiag: HTTPS gagal", t); }
+            java.util.Map<String, Long> seen = new java.util.HashMap<>();
+            File[] first = dir.listFiles();
+            if (first != null) for (File f : first) if (f.getName().startsWith("Xal.")) seen.put(f.getName(), f.lastModified());
+            for (int i = 0; i < 12; i++) {
+                try { Thread.sleep(10000); } catch (InterruptedException e) { return; }
+                File[] now = dir.listFiles();
+                java.util.Set<String> alive = new java.util.HashSet<>();
+                if (now != null) for (File f : now) {
+                    String n = f.getName();
+                    if (!n.startsWith("Xal.")) continue;
+                    alive.add(n);
+                    Long old = seen.get(n);
+                    if (old == null) { Log.i("xalWatch: file BARU " + n + " " + f.length() + "B"); seen.put(n, f.lastModified()); }
+                    else if (old != f.lastModified()) { Log.i("xalWatch: file DIUBAH oleh XAL " + n + " " + f.length() + "B"); seen.put(n, f.lastModified()); }
+                }
+                for (String n : new java.util.ArrayList<>(seen.keySet())) {
+                    if (!alive.contains(n)) { Log.i("xalWatch: file DIHAPUS oleh XAL " + n); seen.remove(n); }
+                }
+            }
+            Log.i("xalWatch: selesai (2 menit)");
         }, "xal-diag").start();
     }
 

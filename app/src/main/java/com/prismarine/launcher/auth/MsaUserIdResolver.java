@@ -22,6 +22,15 @@ public final class MsaUserIdResolver {
 
     private MsaUserIdResolver() { }
 
+    public static String peek(Context ctx, String fallback) {
+        try {
+            String cached = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(fallback, "");
+            return cached.isEmpty() ? fallback : cached;
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
     public static String resolve(Context ctx, JsonObject authJson, String fallback) {
         try {
             SharedPreferences sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);

@@ -76,8 +76,9 @@ public class XalExporter {
             return false;
         }
         String user = encodeUserId(account.msUserId);
+        String fileUser = encodeUserId(MsaUserIdResolver.peek(ctx, account.msUserId));
         File directory = new File(ctx.getApplicationContext().getFilesDir(), "xal/" + user);
-        File nativeMsa = new File(directory, "Xal." + TITLE_ID + ".Production.Msa." + user + ".json");
+        File nativeMsa = new File(directory, "Xal." + TITLE_ID + ".Production.Msa." + fileUser + ".json");
         File nativeDefault = new File(directory, "Xal." + TITLE_ID + ".Production.Default.json");
         if (nativeMsa.isFile() && nativeDefault.isFile()) {
             String expectedId = "{" + stringValue(json, "deviceId") + "}";
@@ -97,12 +98,13 @@ public class XalExporter {
         if (account.msUserId == null || account.msUserId.isEmpty() || !authJson.has("msaToken")) return false;
         String b64User = encodeUserId(account.msUserId);
         File userDir = new File(ctx.getApplicationContext().getFilesDir(), "xal/" + b64User);
-        File cache = new File(userDir, "Xal." + TITLE_ID + ".Production.Msa." + b64User + ".json");
+        String realId = MsaUserIdResolver.peek(ctx, account.msUserId);
+        File cache = new File(userDir, "Xal." + TITLE_ID + ".Production.Msa." + encodeUserId(realId) + ".json");
         if (!cache.exists() || cache.lastModified() < account.lastUpdated) return false;
         try (InputStreamReader reader = new InputStreamReader(
                 new AtomicFile(cache).openRead(), StandardCharsets.UTF_8)) {
             JsonObject nativeMsa = JsonParser.parseReader(reader).getAsJsonObject();
-            if (!account.msUserId.equals(stringValue(nativeMsa, "user_id"))) return false;
+            if (!realId.equals(stringValue(nativeMsa, "user_id"))) return false;
             String refreshToken = stringValue(nativeMsa, "refresh_token");
             JsonObject msa = authJson.getAsJsonObject("msaToken");
             if (refreshToken.isEmpty() || refreshToken.equals(stringValue(msa, "refreshToken"))) return false;
