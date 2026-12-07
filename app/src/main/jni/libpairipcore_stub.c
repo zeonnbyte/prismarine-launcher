@@ -260,6 +260,8 @@ Java_com_prismarine_launcher_MinecraftLoader_dlopenOnly(JNIEnv *env, jclass claz
 /* ------------------------------------------------------------------ */
 /*  JNI_OnLoad — wajib return versi valid + daftarkan native method    */
 /* ------------------------------------------------------------------ */
+JNIEXPORT jint JNICALL Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe(JNIEnv *env, jclass clazz, jstring jpath, jstring jsym);
+
 JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
 {
     (void)reserved;
@@ -295,9 +297,14 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
                 "dlopenOnly",
                 "(Ljava/lang/String;)I",
                 (void *) Java_com_prismarine_launcher_MinecraftLoader_dlopenOnly
+            },
+            {
+                "callJniOnLoadSafe",
+                "(Ljava/lang/String;Ljava/lang/String;)I",
+                (void *) Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe
             }
         };
-        (*env)->RegisterNatives(env, loader, lmethods, 2);
+        (*env)->RegisterNatives(env, loader, lmethods, 3);
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         (*env)->DeleteLocalRef(env, loader);
     } else if ((*env)->ExceptionCheck(env)) {
@@ -313,4 +320,60 @@ JNIEXPORT jint JNI_OnLoad(JavaVM *vm, void *reserved)
 JNIEXPORT void JNI_OnUnload(JavaVM *vm, void *reserved)
 {
     (void)vm; (void)reserved;
+}
+
+typedef jint (*jni_onload_fn)(JavaVM *, void *);
+
+JNIEXPORT jint JNICALL
+Java_com_prismarine_launcher_MinecraftLoader_callJniOnLoadSafe(JNIEnv *env, jclass clazz,
+                                                              jstring jpath, jstring jsym)
+{
+    (void)clazz;
+    const char *path = (*env)->GetStringUTFChars(env, jpath, NULL);
+    if (!path) return -1;
+    const char *sym = (*env)->GetStringUTFChars(env, jsym, NULL);
+    if (!sym) { (*env)->ReleaseStringUTFChars(env, jpath, path); return -1; }
+
+    jint result;
+    void *h = dlopen(path, RTLD_NOW | RTLD_NOLOAD);
+    if (!h) {
+        LOGE("callJniOnLoadSafe: %s belum ke-load", path);
+        result = -2;
+    } else {
+        jni_onload_fn fn = (jni_onload_fn) dlsym(h, sym);
+        JavaVM *vm = NULL;
+        (*env)->GetJavaVM(env, &vm);
+        if (!fn || !vm) {
+            LOGE("callJniOnLoadSafe: simbol %s tidak ada di %s", sym, path);
+            result = -3;
+        } else {
+            struct sigaction sa, old_segv, old_ill, old_bus;
+            memset(&sa, 0, sizeof(sa));
+            sa.sa_handler = ctor_sig_handler;
+            sigemptyset(&sa.sa_mask);
+            sa.sa_flags = SA_NODEFER;
+            sigaction(SIGSEGV, &sa, &old_segv);
+            sigaction(SIGILL, &sa, &old_ill);
+            sigaction(SIGBUS, &sa, &old_bus);
+
+            ctor_in_progress = 1;
+            int sig = sigsetjmp(ctor_jmpbuf, 1);
+            if (sig == 0) {
+                result = fn(vm, NULL);
+                ctor_in_progress = 0;
+                LOGI("callJniOnLoadSafe: %s -> 0x%x", sym, (unsigned) result);
+            } else {
+                result = -(100 + sig);
+                LOGW("callJniOnLoadSafe: %s crash sig=%d, di-skip", sym, sig);
+            }
+
+            sigaction(SIGSEGV, &old_segv, NULL);
+            sigaction(SIGILL, &old_ill, NULL);
+            sigaction(SIGBUS, &old_bus, NULL);
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        }
+    }
+    (*env)->ReleaseStringUTFChars(env, jpath, path);
+    (*env)->ReleaseStringUTFChars(env, jsym, sym);
+    return result;
 }

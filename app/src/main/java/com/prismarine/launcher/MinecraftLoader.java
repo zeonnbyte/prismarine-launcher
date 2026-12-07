@@ -36,6 +36,7 @@ public final class MinecraftLoader {
      * Return 1 kalau berhasil, 0 kalau gagal.
      */
     public static native int dlopenOnly(String libSoPath);
+    public static native int callJniOnLoadSafe(String libSoPath, String symbol);
     private static final String[] LIBS = {"libc++_shared.so", "libfmod.so", "libminecraftpe.so"};
 
     public static boolean processIs64() {
@@ -492,6 +493,12 @@ public final class MinecraftLoader {
                     Log.i("runCtorsSafe libPlayFabMultiplayer -> " + ok + " constructor berhasil jalan");
                 } catch (Throwable t) {
                     Log.e("runCtorsSafe libPlayFabMultiplayer gagal (lanjut saja)", t);
+                }
+                try {
+                    int r = callJniOnLoadSafe(patched.getAbsolutePath(), "JNI_OnLoaX");
+                    Log.i("V0.0.104: PlayFab JNI_OnLoad manual -> " + r);
+                } catch (Throwable t) {
+                    Log.e("V0.0.104: PlayFab JNI_OnLoad manual gagal", t);
                 }
                 // V0.0.52: MainActivity.<clinit> memanggil System.loadLibrary("PlayFabMultiplayer").
                 // Tanpa ini findLibrary() mengembalikan lib ASLI di folder MC -> constructor +
