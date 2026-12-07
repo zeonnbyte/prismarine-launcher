@@ -25,7 +25,7 @@ public class XalExporter {
     static final String TITLE_ID = "1739947436";
     /** V0.0.102: true = akun launcher diekspor ke cache XAL yang dibaca Storage pengganti. */
     public static final boolean FORGE_ENABLED = true;
-    private static final String PREFS_KEY = "com.microsoft.xal.crypto";
+    private static final String PREFS_KEY = "org.prismarine.xal.crypto";
 
     /** V0.0.84: hapus keypair lama (sebelum V0.0.82) supaya cuma ada satu keypair XAL. */
     public static void migrateOldCryptoPrefs(Context ctx) {
@@ -96,7 +96,7 @@ public class XalExporter {
             return false;
         }
         String user = encodeUserId(account.msUserId);
-        String fileUser = encodeUserId(MsaUserIdResolver.peek(ctx, account.msUserId));
+        String fileUser = user;
         File directory = new File(ctx.getApplicationContext().getFilesDir(), "xal/" + user);
         File nativeMsa = new File(directory, "Xal." + TITLE_ID + ".Production.Msa." + fileUser + ".json");
         File nativeDefault = new File(directory, "Xal." + TITLE_ID + ".Production.Default.json");
@@ -118,7 +118,7 @@ public class XalExporter {
         if (account.msUserId == null || account.msUserId.isEmpty() || !authJson.has("msaToken")) return false;
         String b64User = encodeUserId(account.msUserId);
         File userDir = new File(ctx.getApplicationContext().getFilesDir(), "xal/" + b64User);
-        String realId = MsaUserIdResolver.peek(ctx, account.msUserId);
+        String realId = account.msUserId;
         File cache = new File(userDir, "Xal." + TITLE_ID + ".Production.Msa." + encodeUserId(realId) + ".json");
         if (!cache.exists() || cache.lastModified() < account.lastUpdated) return false;
         try (InputStreamReader reader = new InputStreamReader(
@@ -153,7 +153,7 @@ public class XalExporter {
         }
 
         String b64User = encodeUserId(msaUserId);
-        String fileId = MsaUserIdResolver.resolve(ctx, authJson, msaUserId);
+        String fileId = msaUserId;
         String b64File = encodeUserId(fileId);
         File userDir = new File(root, b64User);
         if (!userDir.exists()) userDir.mkdirs();
@@ -197,11 +197,10 @@ public class XalExporter {
         if (hasValidToken(authJson, "xboxLiveXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "http://xboxlive.com", fileId, gamertag, xuid, authJson.getAsJsonObject("xboxLiveXstsToken")));
         if (hasValidToken(authJson, "playFabXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://b980a380.minecraft.playfabapi.com/", fileId, gamertag, xuid, authJson.getAsJsonObject("playFabXstsToken")));
         if (hasValidToken(authJson, "realmsXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://pocket.realms.minecraft.net/", fileId, gamertag, xuid, authJson.getAsJsonObject("realmsXstsToken")));
-        if (hasValidToken(authJson, "bedrockXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://multiplayer.minecraft.net/", fileId, gamertag, xuid, authJson.getAsJsonObject("bedrockXstsToken")));
         if (hasValidToken(authJson, "xblUserToken")) tokens.add(buildXstsEnvelope("Utoken", "http://auth.xboxlive.com", fileId, gamertag, xuid, authJson.getAsJsonObject("xblUserToken")));
         uRoot.add("tokens", tokens);
         writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64File + ".json"), uRoot);
-        writeDeviceAndTitleTokens(userDir, authJson, tid);
+        new File(userDir, "Xal.Production.RETAIL.D").delete(); new File(userDir, "Xal." + tid + ".Production.RETAIL.T").delete();
         if (!b64File.equals(b64User)) {
             new File(userDir, "Xal." + tid + ".Production.Msa." + b64User + ".json").delete();
             new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64User + ".json").delete();
@@ -210,8 +209,6 @@ public class XalExporter {
 
         com.prismarine.launcher.Log.i("XAL export: xboxLive=" + hasValidToken(authJson, "xboxLiveXstsToken") + " bedrock=" + authJson.has("bedrockXstsToken") + " playFab=" + hasValidToken(authJson, "playFabXstsToken") + " realms=" + hasValidToken(authJson, "realmsXstsToken") + " xblUser=" + hasValidToken(authJson, "xblUserToken"));
         writeDeviceIdentity(ctx, authJson);
-        dumpRedacted("XAL dump authJson", authJson);
-        dumpRedacted("XAL dump User.json", uRoot);
     }
 
     /** Diagnostik: tulis struktur JSON ke log launcher, nilai rahasia diganti panjangnya saja. */

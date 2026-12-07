@@ -12,40 +12,38 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
 
-/**
- * V0.0.102: pengganti Storage bawaan Minecraft (class launcher menang karena classloader parent-first).
- * XAL native membaca/menulis cache di path ini. Dengan akun aktif di launcher, path diarahkan ke
- * files/xal/<base64url(msUserId)>/ , tempat XalExporter menulis token, jadi akun launcher sampai ke game.
- * Tanpa akun aktif, balik ke files/ (perilaku asli Minecraft).
- */
 public class Storage {
     public static String getStoragePath(Context context) {
-        File filesDir = context.getApplicationContext().getFilesDir();
-        String result = filesDir.getPath();
+        Context app = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        String result = app.getFilesDir().getPath();
+        boolean takeover = false;
         try {
-            File xalRoot = new File(filesDir, "xal");
-            String userId = activeMsUserId(xalRoot);
-            if (userId != null && !userId.isEmpty()) {
-                String b64 = Base64.encodeToString(userId.getBytes(StandardCharsets.UTF_8),
-                        Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
-                File userDir = new File(xalRoot, b64);
-                if (!userDir.exists()) userDir.mkdirs();
-                result = userDir.getAbsolutePath();
-            }
-        } catch (Throwable ignored) {
+            String json = app.getSharedPreferences("feature_settings", Context.MODE_PRIVATE).getString("settings_json", null);
+            if (json != null) takeover = new JSONObject(json).optBoolean("launcherManagedMcLoginEnabled", false);
+        } catch (Throwable ignored) { }
+        if (takeover) {
+            try {
+                File xalRoot = new File(app.getFilesDir(), "xal");
+                if (!xalRoot.exists()) xalRoot.mkdirs();
+                result = xalRoot.getAbsolutePath();
+                String userId = activeMsUserId(xalRoot);
+                if (userId != null && !userId.isEmpty()) {
+                    String b64 = Base64.encodeToString(userId.getBytes(StandardCharsets.UTF_8),
+                            Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+                    File userDir = new File(xalRoot, b64);
+                    if (!userDir.exists()) userDir.mkdirs();
+                    result = userDir.getAbsolutePath();
+                }
+            } catch (Throwable ignored) { }
         }
-        try {
-            com.prismarine.launcher.Log.i("Storage.getStoragePath -> " + result);
-        } catch (Throwable ignored) {
-        }
+        try { com.prismarine.launcher.Log.i("Storage.getStoragePath takeover=" + takeover + " -> " + result); } catch (Throwable ignored) { }
         return result;
     }
 
     private static String activeMsUserId(File xalRoot) {
-        File accountsFile = new File(xalRoot, "Xal.Accounts.json");
-        if (!accountsFile.exists() && !new File(accountsFile.getPath() + ".bak").exists()) return null;
-        try (FileInputStream in = new AtomicFile(accountsFile).openRead();
-             ByteArrayOutputStream body = new ByteArrayOutputStream()) {
+        File f = new File(xalRoot, "Xal.Accounts.json");
+        if (!f.exists() && !new File(f.getPath() + ".bak").exists()) return null;
+        try (FileInputStream in = new AtomicFile(f).openRead(); ByteArrayOutputStream body = new ByteArrayOutputStream()) {
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) != -1) body.write(buf, 0, n);
@@ -56,8 +54,7 @@ public class Storage {
                 String id = a.optString("msUserId", "");
                 if (!id.isEmpty()) return id;
             }
-        } catch (Throwable ignored) {
-        }
+        } catch (Throwable ignored) { }
         return null;
     }
 }
