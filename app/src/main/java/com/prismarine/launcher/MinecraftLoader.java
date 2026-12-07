@@ -265,7 +265,6 @@ public final class MinecraftLoader {
      */
     static class McPkgContext extends android.content.ContextWrapper {
         McPkgContext(Context base) { super(base); }
-        @Override public String getPackageName() { return MC_PKG; }
     }
 
     static void spoofActivityPackage(android.app.Activity a) {
