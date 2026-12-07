@@ -131,6 +131,8 @@ public class XalExporter {
         }
 
         String b64User = encodeUserId(msaUserId);
+        String fileId = MsaUserIdResolver.resolve(ctx, authJson, msaUserId);
+        String b64File = encodeUserId(fileId);
         File userDir = new File(root, b64User);
         if (!userDir.exists()) userDir.mkdirs();
         String tid = TITLE_ID;
@@ -144,13 +146,13 @@ public class XalExporter {
         }
 
         JsonObject def = new JsonObject();
-        def.addProperty("default", msaUserId);
+        def.addProperty("default", fileId);
         writeJson(new File(userDir, "Xal." + tid + ".Production.Default.json"), def);
 
         if (authJson.has("msaToken")) {
             JsonObject msaJson = authJson.getAsJsonObject("msaToken");
             JsonObject rootMsa = new JsonObject();
-            rootMsa.addProperty("user_id", msaUserId);
+            rootMsa.addProperty("user_id", fileId);
             rootMsa.addProperty("refresh_token", msaJson.has("refreshToken")
                     && !msaJson.get("refreshToken").isJsonNull()
                     ? msaJson.get("refreshToken").getAsString() : "");
@@ -164,20 +166,24 @@ public class XalExporter {
             JsonArray ats = new JsonArray();
             ats.add(at);
             rootMsa.add("access_tokens", ats);
-            writeJson(new File(userDir, "Xal." + tid + ".Production.Msa." + b64User + ".json"), rootMsa);
+            writeJson(new File(userDir, "Xal." + tid + ".Production.Msa." + b64File + ".json"), rootMsa);
         }
 
         JsonObject uRoot = new JsonObject();
         uRoot.addProperty("deviceId", "{" + (authJson.has("deviceId") ? authJson.get("deviceId").getAsString() : "") + "}");
         JsonArray tokens = new JsonArray();
-        if (hasValidToken(authJson, "xboxLiveXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "http://xboxlive.com", msaUserId, gamertag, xuid, authJson.getAsJsonObject("xboxLiveXstsToken")));
-        if (hasValidToken(authJson, "playFabXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://b980a380.minecraft.playfabapi.com/", msaUserId, gamertag, xuid, authJson.getAsJsonObject("playFabXstsToken")));
-        if (hasValidToken(authJson, "realmsXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://pocket.realms.minecraft.net/", msaUserId, gamertag, xuid, authJson.getAsJsonObject("realmsXstsToken")));
-        if (hasValidToken(authJson, "bedrockXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://multiplayer.minecraft.net/", msaUserId, gamertag, xuid, authJson.getAsJsonObject("bedrockXstsToken")));
-        if (hasValidToken(authJson, "xblUserToken")) tokens.add(buildXstsEnvelope("Utoken", "http://auth.xboxlive.com", msaUserId, gamertag, xuid, authJson.getAsJsonObject("xblUserToken")));
+        if (hasValidToken(authJson, "xboxLiveXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "http://xboxlive.com", fileId, gamertag, xuid, authJson.getAsJsonObject("xboxLiveXstsToken")));
+        if (hasValidToken(authJson, "playFabXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://b980a380.minecraft.playfabapi.com/", fileId, gamertag, xuid, authJson.getAsJsonObject("playFabXstsToken")));
+        if (hasValidToken(authJson, "realmsXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://pocket.realms.minecraft.net/", fileId, gamertag, xuid, authJson.getAsJsonObject("realmsXstsToken")));
+        if (hasValidToken(authJson, "bedrockXstsToken")) tokens.add(buildXstsEnvelope("Xtoken", "https://multiplayer.minecraft.net/", fileId, gamertag, xuid, authJson.getAsJsonObject("bedrockXstsToken")));
+        if (hasValidToken(authJson, "xblUserToken")) tokens.add(buildXstsEnvelope("Utoken", "http://auth.xboxlive.com", fileId, gamertag, xuid, authJson.getAsJsonObject("xblUserToken")));
         uRoot.add("tokens", tokens);
-        writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64User + ".json"), uRoot);
+        writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64File + ".json"), uRoot);
         writeDeviceAndTitleTokens(userDir, authJson, tid);
+        if (!b64File.equals(b64User)) {
+            new File(userDir, "Xal." + tid + ".Production.Msa." + b64User + ".json").delete();
+            new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64User + ".json").delete();
+        }
         com.prismarine.launcher.Log.i("XAL deviceId: " + (authJson.has("deviceId") ? authJson.get("deviceId").getAsString().substring(0, 8) : "none"));
 
         com.prismarine.launcher.Log.i("XAL export: xboxLive=" + hasValidToken(authJson, "xboxLiveXstsToken") + " bedrock=" + authJson.has("bedrockXstsToken") + " playFab=" + hasValidToken(authJson, "playFabXstsToken") + " realms=" + hasValidToken(authJson, "realmsXstsToken") + " xblUser=" + hasValidToken(authJson, "xblUserToken"));
