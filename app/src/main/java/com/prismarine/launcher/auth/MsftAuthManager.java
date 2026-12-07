@@ -121,6 +121,23 @@ public final class MsftAuthManager {
                 .login(token);
     }
 
+    /** Login ulang dari refresh token (dipakai import akun yang login lewat game). */
+    public static BedrockAuthManager loginWithRefreshToken(String refreshToken) throws Exception {
+        if (TextUtils.isEmpty(refreshToken)) {
+            throw new IllegalArgumentException("Refresh token kosong.");
+        }
+        HttpClient httpClient = createHttpClient();
+        MsaApplicationConfig config = getAppConfig();
+        MsaToken stale = new MsaToken(0L, "", refreshToken);
+        MsaToken token = httpClient.executeAndHandle(new MsaRefreshTokenRequest(config, stale));
+        if (TextUtils.isEmpty(token.getRefreshToken())) {
+            token = new MsaToken(token.getExpireTimeMs(), token.getAccessToken(), refreshToken);
+        }
+        return BedrockAuthManager.create(httpClient, GAME_VERSION)
+                .msaApplicationConfig(config)
+                .login(token);
+    }
+
     public static BedrockAuthManager loginWithDeviceCode(
             Consumer<MsaDeviceCode> codeConsumer,
             BooleanSupplier cancelled,

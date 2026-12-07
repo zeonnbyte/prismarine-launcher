@@ -22,7 +22,7 @@ import java.util.Locale;
 public class XalExporter {
     private static final String TAG = "XalExporter";
     private static final Gson GSON = new Gson();
-    private static final String TITLE_ID = "1739947436";
+    static final String TITLE_ID = "1739947436";
     /** V0.0.102: true = akun launcher diekspor ke cache XAL yang dibaca Storage pengganti. */
     public static final boolean FORGE_ENABLED = true;
     private static final String PREFS_KEY = "com.microsoft.xal.crypto";

@@ -15,19 +15,28 @@ public final class LauncherManagedLogin {
     }
 
     public static void enable(Context ctx) {
+        set(ctx, true);
+    }
+
+    /** Dipanggil saat game dibuka tanpa akun launcher, supaya game menampilkan login Xbox sendiri. */
+    public static void disable(Context ctx) {
+        set(ctx, false);
+    }
+
+    private static void set(Context ctx, boolean value) {
         try {
             SharedPreferences sp = ctx.getApplicationContext()
                     .getSharedPreferences(SP_NAME, Context.MODE_PRIVATE);
             String old = sp.getString(KEY_JSON, null);
             JSONObject json = (old != null && !old.isEmpty()) ? new JSONObject(old) : new JSONObject();
-            json.put("launcherManagedMcLoginEnabled", true);
+            json.put("launcherManagedMcLoginEnabled", value);
             if (!sp.edit().putString(KEY_JSON, json.toString()).commit()) {
                 com.prismarine.launcher.Log.e("Gagal menyimpan settings_json");
             } else {
-                com.prismarine.launcher.Log.i("launcherManagedMcLoginEnabled = true");
+                com.prismarine.launcher.Log.i("launcherManagedMcLoginEnabled = " + value);
             }
         } catch (Exception e) {
-            Log.e(TAG, "enable() gagal", e);
+            Log.e(TAG, "set() gagal", e);
         }
     }
 }

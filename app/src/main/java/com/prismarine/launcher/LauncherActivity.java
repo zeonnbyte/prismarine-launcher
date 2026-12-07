@@ -21,6 +21,7 @@ import com.prismarine.launcher.auth.XalMirror;
 import com.prismarine.launcher.auth.MsftAuthManager;
 import com.prismarine.launcher.auth.MsftLoginActivity;
 import com.prismarine.launcher.auth.XalExporter;
+import com.prismarine.launcher.auth.XalNativeImporter;
 
 public class LauncherActivity extends Activity {
     private TextView logView;
@@ -75,7 +76,14 @@ public class LauncherActivity extends Activity {
                     if (accountState == MsftAuthManager.LaunchAccountState.NO_ACCOUNT) {
                         runOnUiThread(() -> {
                             play.setEnabled(true);
-                            startActivityForResult(new Intent(this, com.prismarine.launcher.auth.MsftLoginActivity.class), 1001);
+                            new android.app.AlertDialog.Builder(this)
+                                    .setTitle("Belum ada akun")
+                                    .setMessage("Login Xbox di launcher, atau masuk game dan login di dalam game. Akun dari game akan disimpan otomatis ke launcher.")
+                                    .setPositiveButton("Login di launcher", (d, w) ->
+                                            startActivityForResult(new Intent(this, MsftLoginActivity.class), 1001))
+                                    .setNegativeButton("Login via game", (d, w) -> launchGame(play, false))
+                                    .setNeutralButton("Batal", null)
+                                    .show();
                         });
                         return;
                     }
@@ -86,15 +94,7 @@ public class LauncherActivity extends Activity {
                         });
                         return;
                     }
-                    MsftAccountStore.MsftAccount act = MsftAccountStore.getActive(this);
-                    if (act != null) XalExporter.exportActiveAccountOrThrow(this);
-                    File dir = MinecraftLoader.extract(this);
-                    Log.i("extract OK -> " + dir);
-                    runOnUiThread(() -> {
-                        play.setEnabled(true);
-                        com.prismarine.launcher.Log.i("XAL path: " + new File(getFilesDir(), "xal").getAbsolutePath() + " exists=" + new File(getFilesDir(), "xal").exists());
-                        startActivity(new Intent(this, GameActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-                    });
+                    launchGameNow(play, true);
                 } catch (Throwable e) {
                     Log.e("Gagal menyiapkan Minecraft", e);
                     runOnUiThread(() -> {
@@ -138,6 +138,61 @@ public class LauncherActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         sv.addView(root);
         setContentView(sv);
+    }
+
+    /** Siapkan dan buka game di background thread. withAccount=false: game menangani login Xbox sendiri. */
+    private void launchGame(Button play, boolean withAccount) {
+        play.setEnabled(false);
+        new Thread(() -> {
+            try {
+                launchGameNow(play, withAccount);
+            } catch (Throwable e) {
+                Log.e("Gagal menyiapkan Minecraft", e);
+                runOnUiThread(() -> {
+                    play.setEnabled(true);
+                    Toast.makeText(this, "Gagal: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "extract").start();
+    }
+
+    private void launchGameNow(Button play, boolean withAccount) throws Exception {
+        MsftAccountStore.MsftAccount act = withAccount ? MsftAccountStore.getActive(this) : null;
+        if (act != null) {
+            XalExporter.exportActiveAccountOrThrow(this);
+            // Akun launcher aktif: game tidak perlu menampilkan login sendiri.
+            LauncherManagedLogin.enable(this);
+        } else {
+            // Tanpa akun: flag lama bisa masih true dari sesi sebelumnya, matikan.
+            LauncherManagedLogin.disable(this);
+        }
+        File dir = MinecraftLoader.extract(this);
+        Log.i("extract OK -> " + dir);
+        runOnUiThread(() -> {
+            play.setEnabled(true);
+            startActivity(new Intent(this, GameActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+        });
+    }
+
+    /** Akun yang login lewat game dibaca dari cache XAL native lalu disimpan ke launcher. */
+    private void checkForNativeLogin() {
+        if (MsftAccountStore.getActive(this) != null) return;
+        if (!XalNativeImporter.hasNativeLoginData(this)) return;
+        XalNativeImporter.importAsync(this, new XalNativeImporter.Callback() {
+            @Override public void onImported(MsftAccountStore.MsftAccount account) {
+                runOnUiThread(() -> {
+                    Toast.makeText(LauncherActivity.this, "Akun dari game disimpan: "
+                            + (account.xboxGamertag != null ? account.xboxGamertag : account.minecraftUsername),
+                            Toast.LENGTH_LONG).show();
+                    recreate();
+                });
+            }
+
+            @Override public void onError(String message) {
+                runOnUiThread(() -> Toast.makeText(LauncherActivity.this,
+                        "Gagal menyimpan akun dari game: " + message, Toast.LENGTH_LONG).show());
+            }
+        });
     }
 
     /** V0.0.101: kelola akun (pakai, hapus, tambah). */
@@ -187,6 +242,7 @@ public class LauncherActivity extends Activity {
         super.onResume();
         Log.dumpLogcat();   // simpan logcat sesi sebelumnya (termasuk crash native)
         Log.dumpAppFiles(); // V0.0.83: daftar file XAL di filesDir + prefs
+        checkForNativeLogin();
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
