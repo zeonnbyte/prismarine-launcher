@@ -211,6 +211,12 @@ public final class MinecraftLoader {
                             Log.i("MainActivity sudah ada, instance kedua diblok");
                             return super.newActivity(cl, className, intent);
                         }
+                        if (intent != null) {
+                            intent.putExtra("MINECRAFT_FIREBASE_APP_ID", "1:486187589451:android:b2331110821fe2304bd2ce");
+                            intent.putExtra("MINECRAFT_FIREBASE_API_KEY", "AIzaSyC-QelK5mHbkAkFa-4s_enjDuIGAtNXyB4");
+                            intent.putExtra("MINECRAFT_FIREBASE_PROJECT_ID", "minecraft-bedrock-57580");
+                            intent.putExtra("MINECRAFT_FIREBASE_SENDER_ID", "486187589451");
+                        }
                         GameFirebase.init(GameFirebase.ctx, cl);
                         try {
                             mainCreated = true;
