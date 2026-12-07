@@ -177,7 +177,6 @@ public class XalExporter {
         uRoot.add("tokens", tokens);
         writeJson(new File(userDir, "Xal." + tid + ".Production.RETAIL.User." + b64User + ".json"), uRoot);
         com.prismarine.launcher.Log.i("XAL deviceId: " + (authJson.has("deviceId") ? authJson.get("deviceId").getAsString().substring(0, 8) : "none"));
-        com.prismarine.launcher.Log.i("XAL deviceId: " + (authJson.has("deviceId") ? authJson.get("deviceId").getAsString().substring(0, 8) : "none"));
 
         com.prismarine.launcher.Log.i("XAL export: xboxLive=" + hasValidToken(authJson, "xboxLiveXstsToken") + " bedrock=" + authJson.has("bedrockXstsToken") + " playFab=" + hasValidToken(authJson, "playFabXstsToken") + " realms=" + hasValidToken(authJson, "realmsXstsToken") + " xblUser=" + hasValidToken(authJson, "xblUserToken"));
         writeDeviceIdentity(ctx, authJson);
@@ -253,7 +252,12 @@ public class XalExporter {
         JsonObject data = new JsonObject();
         data.addProperty("Token", tokenStr);
         data.addProperty("NotAfter", formatDate(expireTimeMs));
-        data.addProperty("IssueInstant", formatDate(expireTimeMs - 8 * 60 * 60 * 1000L));
+        // V0.0.90: IssueInstant sebelumnya = NotAfter - 8 jam, padahal XSTS hidup 16 jam dan
+        // Utoken 14 hari -> IssueInstant jatuh di MASA DEPAN (+7 jam / +3,6 hari) dan token
+        // ditolak XAL native. Pakai lifetime asli dan jangan pernah lewat dari "sekarang".
+        long lifetimeMs = "Utoken".equals(identityType) ? 14L * 24 * 60 * 60 * 1000L : 16L * 60 * 60 * 1000L;
+        long issueMs = Math.min(expireTimeMs - lifetimeMs, System.currentTimeMillis() - 60 * 1000L);
+        data.addProperty("IssueInstant", formatDate(issueMs));
         data.addProperty("ClientAttested", false);
         data.add("DisplayClaims", displayClaims);
         JsonObject env = new JsonObject();
@@ -296,8 +300,10 @@ public class XalExporter {
     }
 
     private static String formatDate(long millis) {
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
+        // V0.0.90: format asli Microsoft = 7 digit pecahan detik (...:33.0723456Z). Parser XAL
+        // native bisa ketat, jadi pad 3 digit milidetik jadi 7 digit.
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US);
         sdf.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
-        return sdf.format(new Date(millis));
+        return sdf.format(new Date(millis)) + "0000Z";
     }
 }

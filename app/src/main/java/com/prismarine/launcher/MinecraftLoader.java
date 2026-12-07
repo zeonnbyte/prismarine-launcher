@@ -1467,10 +1467,27 @@ public final class MinecraftLoader {
                     org.json.JSONArray arr = new org.json.JSONObject(new String(buf, "UTF-8")).getJSONArray("tokens");
                     for (int i = 0; i < arr.length(); i++) {
                         org.json.JSONObject o = arr.getJSONObject(i);
-                        Log.i("xalDiag: token " + o.optString("RelyingParty") + " notAfter=" + o.getJSONObject("TokenData").optString("NotAfter"));
+                        org.json.JSONObject td = o.getJSONObject("TokenData");
+                        Log.i("xalDiag: token " + o.optString("RelyingParty") + " type=" + o.optString("IdentityType")
+                                + " issue=" + td.optString("IssueInstant") + " notAfter=" + td.optString("NotAfter")
+                                + " user=" + o.optString("MsaUserId"));
                     }
                 }
-                Log.i("xalDiag: sekarang UTC = " + new java.util.Date());
+                java.text.SimpleDateFormat u = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US);
+                u.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                Log.i("xalDiag: sekarang UTC = " + u.format(new java.util.Date()));
+                if (fs != null) for (File f : fs) {
+                    String n = f.getName();
+                    if (!n.startsWith("Xal.") || n.contains(".RETAIL.User.")) continue;
+                    byte[] b = new byte[(int) f.length()];
+                    try (java.io.FileInputStream in = new java.io.FileInputStream(f)) { in.read(b); }
+                    org.json.JSONObject j = new org.json.JSONObject(new String(b, "UTF-8"));
+                    java.util.Iterator<String> it = j.keys();
+                    StringBuilder sb = new StringBuilder();
+                    while (it.hasNext()) { String k = it.next(); sb.append(k).append(' '); }
+                    Log.i("xalDiag: " + n + " keys=[" + sb.toString().trim() + "]"
+                            + (j.has("access_tokens") ? " msa_xal_expires=" + j.getJSONArray("access_tokens").getJSONObject(0).optString("xal_expires") : ""));
+                }
             } catch (Throwable t) { Log.e("xalDiag: baca token gagal", t); }
             try {
                 java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("https://user.auth.xboxlive.com/").openConnection();

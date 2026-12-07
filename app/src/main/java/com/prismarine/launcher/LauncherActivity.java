@@ -95,7 +95,6 @@ public class LauncherActivity extends Activity {
                     runOnUiThread(() -> {
                         play.setEnabled(true);
                         com.prismarine.launcher.Log.i("XAL path: " + new File(getFilesDir(), "xal").getAbsolutePath() + " exists=" + new File(getFilesDir(), "xal").exists());
-                        com.prismarine.launcher.Log.i("XAL path: " + new File(getFilesDir(), "xal").getAbsolutePath() + " exists=" + new File(getFilesDir(), "xal").exists());
                         startActivity(new Intent(this, GameActivity.class).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
                     });
                 } catch (Throwable e) {

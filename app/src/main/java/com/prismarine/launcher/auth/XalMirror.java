@@ -7,6 +7,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
 
 public final class XalMirror {
     private XalMirror() { }
@@ -60,6 +62,14 @@ public final class XalMirror {
             if (files == null) {
                 com.prismarine.launcher.Log.e("XalMirror: folder tidak ada: " + src);
                 return;
+            }
+            // V0.0.90: buang Xal.* basi di filesDir supaya XAL native cuma melihat satu set
+            // file yang konsisten. syncBack() sudah menyimpan perubahan native sebelum ini.
+            Set<String> keep = new HashSet<>();
+            for (File f : files) if (f.isFile() && f.getName().startsWith("Xal.")) keep.add(f.getName());
+            File[] stale = ctx.getFilesDir().listFiles();
+            if (stale != null) for (File f : stale) {
+                if (f.isFile() && f.getName().startsWith("Xal.") && !keep.contains(f.getName())) f.delete();
             }
             int n = 0;
             for (File f : files) {
