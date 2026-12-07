@@ -25,6 +25,27 @@ public final class XalMirror {
         }
     }
 
+    public static void syncBack(Context ctx) {
+        try {
+            MsftAccountStore.MsftAccount a = MsftAccountStore.getActive(ctx);
+            if (a == null || a.msUserId == null || a.msUserId.isEmpty()) return;
+            String b64 = Base64.encodeToString(a.msUserId.getBytes(StandardCharsets.UTF_8),
+                    Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
+            File dst = new File(ctx.getFilesDir(), "xal/" + b64);
+            File[] fs = ctx.getFilesDir().listFiles();
+            if (fs == null || !dst.isDirectory()) return;
+            int n = 0;
+            for (File f : fs) {
+                if (!f.isFile() || !f.getName().startsWith("Xal.")) continue;
+                File t = new File(dst, f.getName());
+                if (t.isFile() && f.lastModified() > t.lastModified()) { copy(f, t); n++; }
+            }
+            com.prismarine.launcher.Log.i("XalMirror.syncBack: " + n + " file");
+        } catch (Throwable t) {
+            com.prismarine.launcher.Log.e("XalMirror syncBack gagal", t);
+        }
+    }
+
     public static void sync(Context ctx) {
         try {
             MsftAccountStore.MsftAccount a = MsftAccountStore.getActive(ctx);

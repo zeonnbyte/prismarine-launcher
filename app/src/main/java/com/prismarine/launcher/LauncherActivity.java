@@ -70,6 +70,7 @@ public class LauncherActivity extends Activity {
                 try {
                     // Siapkan akun Xbox sebelum launch
                     XalExporter.migrateOldCryptoPrefs(this); // V0.0.84
+                    XalMirror.syncBack(this);
                     MsftAuthManager.LaunchAccountState accountState =
                             MsftAuthManager.prepareAccountForLaunch(this);
                     if (accountState == MsftAuthManager.LaunchAccountState.NO_ACCOUNT) {
@@ -89,7 +90,7 @@ public class LauncherActivity extends Activity {
 
                     File dir = MinecraftLoader.extract(this);
                     LauncherManagedLogin.enable(this);
-                    XalMirror.clean(this);   // V0.0.81: sync dimatikan (tes crash sejak V0.0.79)
+                    XalMirror.sync(this);
                     Log.i("extract OK -> " + dir);
                     runOnUiThread(() -> {
                         play.setEnabled(true);
