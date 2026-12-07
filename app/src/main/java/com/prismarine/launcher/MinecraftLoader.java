@@ -1323,7 +1323,6 @@ public final class MinecraftLoader {
             verified.setAccessible(true);
             received.set(null, true);
             verified.set(null, true);
-            Log.i("licensePatcher: OK — mReceivedLicenseResponse=true, mVerifiedLicense=true");
             return true;
         } catch (Throwable e) {
             Log.i("licensePatcher: set static field gagal: " + e);
