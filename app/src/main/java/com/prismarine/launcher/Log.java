@@ -205,6 +205,54 @@ public final class Log {
         }
     }
 
+    // ---------------------------------------------------------------- xal live
+    private static volatile boolean xalStreaming;
+
+    /**
+     * V0.0.115: stream logcat baris XAL/login ke xal-live.log SECARA LIVE selama game jalan,
+     * jadi tidak kena batas ring buffer logcat / batas 30000 baris. Dipanggil di proses :game.
+     * File ditimpa tiap game dibuka. Kirim file ini kalau Sign in gagal.
+     */
+    public static void startXalStream() {
+        if (xalStreaming) return;
+        xalStreaming = true;
+        final List<File> dirs = new ArrayList<>();
+        synchronized (LOCK) {
+            for (File f : sinks.keySet()) dirs.add(f.getParentFile());
+        }
+        new Thread(() -> {
+            List<Writer> ws = new ArrayList<>();
+            Process p = null;
+            try {
+                for (File dir : dirs) {
+                    try {
+                        ws.add(new OutputStreamWriter(new FileOutputStream(new File(dir, "xal-live.log")), "UTF-8"));
+                    } catch (Throwable ignored) { }
+                }
+                java.util.regex.Pattern xp = java.util.regex.Pattern.compile(
+                        "(?i)xal|xbl|xsts|mooshroom|BrowserLaunch|WebKitWebView|IntentHandler|ms-xal"
+                        + "|sign.?in|device token|title token|SecurityException|ActivityNotFound|Permission Denial");
+                p = new ProcessBuilder("logcat", "-v", "threadtime", "-T", "1")
+                        .redirectErrorStream(true).start();
+                try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"))) {
+                    String ln;
+                    while ((ln = r.readLine()) != null) {
+                        if (ln.contains("Braze") || ln.contains("PrismarineLauncher")) continue;
+                        if (!xp.matcher(ln).find()) continue;
+                        for (Writer w : ws) {
+                            try { w.write(ln); w.write('\n'); w.flush(); } catch (Throwable ignored) { }
+                        }
+                    }
+                }
+            } catch (Throwable t) {
+                e("xal stream gagal", t);
+            } finally {
+                if (p != null) p.destroy();
+                for (Writer w : ws) { try { w.close(); } catch (Throwable ignored) { } }
+            }
+        }, "xal-live-log").start();
+    }
+
     // ---------------------------------------------------------------- logcat
     /** Simpan isi logcat (termasuk "Fatal signal" dari crash native) ke logcat-last.log. */
     public static void dumpLogcat() {

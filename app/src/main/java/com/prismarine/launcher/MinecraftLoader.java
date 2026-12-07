@@ -266,7 +266,38 @@ public final class MinecraftLoader {
      */
     static class McPkgContext extends android.content.ContextWrapper {
         McPkgContext(Context base) { super(base); }
-        @Override public String getPackageName() { return MC_PKG; }
+        @Override public String getPackageName() { return spoofedPkg(getBaseContext().getPackageName()); }
+    }
+
+    private static int realPkgHits;
+
+    /**
+     * V0.0.115: nama paket yang dilihat game = com.mojang.minecraftpe (utk resource/identitas), TAPI
+     * untuk membangun target intent paket aslinya harus dipakai. Kode XAL (BrowserLaunchActivity.showUrl,
+     * startWebView) memanggil new Intent(context, XxxActivity.class) -> ComponentName(context, cls) ->
+     * context.getPackageName(). Kalau dapat com.mojang.minecraftpe, intent nyasar ke app MC asli
+     * (activity exported=false -> SecurityException / ActivityNotFound) dan jendela login Microsoft
+     * tidak pernah muncul. Jadi: kalau pemanggilnya ComponentName.<init> / Intent.<init> /
+     * PendingIntent, kembalikan paket asli launcher. Selain itu tetap MC_PKG.
+     */
+    static String spoofedPkg(String real) {
+        try {
+            StackTraceElement[] st = new Throwable().getStackTrace();
+            int n = Math.min(st.length, 10);
+            for (int i = 0; i < n; i++) {
+                String c = st[i].getClassName();
+                if (c.equals("android.content.ComponentName") || c.equals("android.app.PendingIntent")
+                        || (c.equals("android.content.Intent") && "<init>".equals(st[i].getMethodName()))) {
+                    if (realPkgHits < 8) {
+                        realPkgHits++;
+                        Log.i("getPackageName -> paket asli (" + real + ") utk " + c + "." + st[i].getMethodName()
+                                + " dipanggil dari " + (i + 1 < st.length ? st[i + 1] : "?"));
+                    }
+                    return real;
+                }
+            }
+        } catch (Throwable ignored) { }
+        return MC_PKG;
     }
 
     static void spoofActivityPackage(android.app.Activity a) {

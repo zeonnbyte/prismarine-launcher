@@ -30,7 +30,9 @@ public class App extends Application {
 
     /** Di proses :game, kenalkan diri sebagai Minecraft asli (cek identitas PairIP / lisensi). */
     @Override public String getPackageName() {
-        return isGame() ? MinecraftLoader.MC_PKG : super.getPackageName();
+        if (!isGame()) return super.getPackageName();
+        if (getBaseContext() == null) return MinecraftLoader.MC_PKG;
+        return MinecraftLoader.spoofedPkg(super.getPackageName());
     }
 
     @Override public void onCreate() {
@@ -38,6 +40,7 @@ public class App extends Application {
         GameFirebase.ctx = this;
         Log.init(this, processTag());
         if (isGame()) {
+            Log.startXalStream();
             try {
                 // V0.0.48: siapkan dex/asset/lib di sini, SEBELUM MainActivity asli
                 // di-instantiate oleh Instrumentation yang sudah di-redirect.

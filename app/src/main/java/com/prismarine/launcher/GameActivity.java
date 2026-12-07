@@ -16,5 +16,5 @@ import android.app.Activity;
  * tidak ikut mencoba cari ANativeActivity_onCreate yang memang tidak ada.
  */
 public class GameActivity extends Activity {
-    @Override public String getPackageName() { return MinecraftLoader.MC_PKG; }
+    @Override public String getPackageName() { return MinecraftLoader.spoofedPkg(super.getPackageName()); }
 }
