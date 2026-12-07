@@ -153,6 +153,7 @@ public class LauncherActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         Log.dumpLogcat();   // simpan logcat sesi sebelumnya (termasuk crash native)
+        Log.dumpAppFiles(); // V0.0.83: daftar file XAL di filesDir + prefs
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] res) {

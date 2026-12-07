@@ -157,6 +157,54 @@ public final class Log {
         }
     }
 
+    /**
+     * V0.0.83: catat daftar file di filesDir + shared_prefs (nama, ukuran, waktu) ke launcher log,
+     * supaya kelihatan file XAL apa yang dibuat game dan di folder mana. Isi token TIDAK dicatat.
+     */
+    public static void dumpAppFiles() {
+        new Thread(() -> {
+            try {
+                if (app == null) return;
+                SimpleDateFormat f = new SimpleDateFormat("HH:mm:ss", Locale.US);
+                File fd = app.getFilesDir();
+                i("== files tree: " + fd + " ==");
+                walkTree(fd, fd, 0, f);
+                File sp = new File(app.getApplicationInfo().dataDir, "shared_prefs");
+                i("== shared_prefs: " + sp + " ==");
+                File[] ps = sp.listFiles();
+                if (ps != null) for (File p : ps) {
+                    if (!p.getName().toLowerCase(Locale.US).contains("xal")) continue;
+                    i("  " + p.getName() + " " + p.length() + "B " + f.format(new Date(p.lastModified())));
+                    try {
+                        String x = new String(java.nio.file.Files.readAllBytes(p.toPath()), "UTF-8");
+                        java.util.regex.Matcher m = java.util.regex.Pattern
+                                .compile("name=\"([^\"]+)\"[^>]*>([^<]*)<").matcher(x);
+                        while (m.find()) i("    key=" + m.group(1) + " len=" + m.group(2).length());
+                    } catch (Throwable ignored) { }
+                }
+            } catch (Throwable t) {
+                e("dump files gagal", t);
+            }
+        }, "files-dump").start();
+    }
+
+    private static void walkTree(File root, File dir, int depth, SimpleDateFormat f) {
+        File[] fs = dir.listFiles();
+        if (fs == null) return;
+        Arrays.sort(fs, (a, b) -> a.getName().compareTo(b.getName()));
+        for (File x : fs) {
+            String rel = x.getAbsolutePath().substring(root.getAbsolutePath().length());
+            String n = x.getName();
+            if (x.isDirectory()) {
+                i("  [dir] " + rel);
+                if (depth < 4 && !n.equals("mclibs") && !n.startsWith("mclibs_") && !n.equals("logs")
+                        && !n.equals("crash")) walkTree(root, x, depth + 1, f);
+            } else {
+                i("  " + rel + " " + x.length() + "B " + f.format(new Date(x.lastModified())));
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- logcat
     /** Simpan isi logcat (termasuk "Fatal signal" dari crash native) ke logcat-last.log. */
     public static void dumpLogcat() {
