@@ -1270,7 +1270,7 @@ public final class MinecraftLoader {
      */
     public static void startLicensePatcher(final ClassLoader cl) {
         Thread t = new Thread(() -> {
-            long deadline = System.currentTimeMillis() + 60000; // 60 detik
+            long deadline = System.currentTimeMillis() + 120000; // V0.0.85: 120 detik // 60 detik
             int attempts = 0;
             boolean patched = false;
             while (System.currentTimeMillis() < deadline) {
@@ -1279,8 +1279,8 @@ public final class MinecraftLoader {
                     patched = tryPatchLicense(cl);
                     attempts++;
                     if (patched) {
-                        Log.i("licensePatcher: OK setelah " + attempts + " percobaan");
-                        break; // V0.0.84: berhenti setelah patch berhasil
+                        Log.i("licensePatcher: OK setelah " + attempts + " percobaan"); // V0.0.85: tidak break, terus jaga sampai game selesai load
+                        
                     }
                 } catch (InterruptedException e) {
                     break;
