@@ -27,6 +27,7 @@ public class LauncherActivity extends Activity {
         Log.i("LauncherActivity.onCreate");
         // V0.0.122: buang sisa sistem login launcher lama (sekali saja)
         GameAccount.migrateToNativeLogin(this);
+        GameAccount.resetXalOnce(this);
 
         if (Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {

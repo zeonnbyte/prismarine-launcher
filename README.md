@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.123
+# Prismarine Launcher V0.0.124
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -18,6 +18,9 @@ gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
 Hasil build otomatis muncul di tab Releases (tag V0.0.30).
+
+## V0.0.124: reset XAL bersih
+- Sekali saat update: hapus semua `files/Xal.*` dan kunci perangkat `com.microsoft.xal.crypto` sisa versi lama (cache palsu V0.0.100-V0.0.121 tidak cocok dengan kunci asli -> Mooshroom). Setelah itu Sign in di dalam game seperti biasa.
 
 ## V0.0.123: XAL asli Minecraft + game tidak crash
 - `Storage`, `Ecdsa`, `EccPubKey`, `ShaHasher` versi launcher dihapus. Class ini menimpa class XAL asli di dex Minecraft (launcher dimuat duluan), dan di 1.26.66.1 XAL native tidak pernah memanggilnya sama sekali -> "We could not sign in to your Microsoft account". Sekarang dipakai class asli dari Minecraft.

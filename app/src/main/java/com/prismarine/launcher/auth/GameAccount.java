@@ -150,6 +150,33 @@ public final class GameAccount {
         flag.edit().putBoolean(KEY_MIGRATED, true).commit();
     }
 
+    /**
+     * V0.0.124: reset bersih state XAL sekali saja. Sisa cache palsu (files/Xal.*) dan kunci perangkat
+     * lama (com.microsoft.xal.crypto) dari versi V0.0.100-V0.0.121 bisa tidak cocok satu sama lain, dan
+     * XAL native menolaknya (Mooshroom). Dihapus semua supaya XAL asli Minecraft membuat ulang kunci
+     * perangkat + cache dari nol saat Sign in di dalam game.
+     */
+    public static void resetXalOnce(Context ctx) {
+        Context app = ctx.getApplicationContext();
+        SharedPreferences flag = app.getSharedPreferences(MIGRATION_PREFS, Context.MODE_PRIVATE);
+        if (flag.getBoolean("xalResetV124", false)) return;
+        try {
+            killGameProcess(app);
+            File[] files = app.getFilesDir().listFiles();
+            int n = 0;
+            if (files != null) for (File f : files) {
+                if (f.isFile() && f.getName().startsWith("Xal.") && f.delete()) n++;
+            }
+            deleteRecursive(new File(app.getFilesDir(), "xal"));
+            app.getSharedPreferences("com.microsoft.xal.crypto", Context.MODE_PRIVATE).edit().clear().commit();
+            new File(app.getApplicationInfo().dataDir, "shared_prefs/com.microsoft.xal.crypto.xml").delete();
+            Log.i("GameAccount.resetXalOnce: " + n + " file Xal.* + kunci perangkat dihapus");
+        } catch (Throwable t) {
+            Log.e("GameAccount: resetXalOnce gagal (lanjut)", t);
+        }
+        flag.edit().putBoolean("xalResetV124", true).commit();
+    }
+
     private static boolean exists(File f) {
         return f.isFile() || new File(f.getPath() + ".bak").isFile();
     }
