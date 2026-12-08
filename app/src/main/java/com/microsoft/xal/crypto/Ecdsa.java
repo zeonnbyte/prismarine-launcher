@@ -78,7 +78,7 @@ public class Ecdsa {
         }
         byte[] bytesFromBase64String = getBytesFromBase64String(string);
         byte[] bytesFromBase64String2 = getBytesFromBase64String(string2);
-        KeyFactory keyFactory = KeyFactory.getInstance("ECDSA", "SC");
+        KeyFactory keyFactory = KeyFactory.getInstance("EC");
         Ecdsa ecdsa = new Ecdsa();
         ecdsa.uniqueId = string3;
         ecdsa.keyPair = new KeyPair(keyFactory.generatePublic(new X509EncodedKeySpec(bytesFromBase64String)), keyFactory.generatePrivate(new PKCS8EncodedKeySpec(bytesFromBase64String2)));
@@ -99,7 +99,7 @@ public class Ecdsa {
 
     public void generateKey(String str) throws NoSuchProviderException, NoSuchAlgorithmException, InvalidAlgorithmParameterException {
         ensureSc();
-        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("ECDSA", "SC");
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("EC");
         keyPairGenerator.initialize(new ECGenParameterSpec(EC_ALGORITHM_NAME));
         this.uniqueId = str;
         this.keyPair = keyPairGenerator.generateKeyPair();
