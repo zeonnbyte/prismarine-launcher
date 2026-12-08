@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.121
+# Prismarine Launcher V0.0.122
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -18,6 +18,13 @@ gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
 Hasil build otomatis muncul di tab Releases (tag V0.0.30).
+
+## V0.0.122: login pakai sistem bawaan Minecraft
+- Login launcher sendiri (MinecraftAuth, WebView, Device Code, cache XAL palsu) dibuang. Satu-satunya login = tombol Sign in bawaan Minecraft di dalam game launcher, persis seperti Minecraft asli.
+- `Storage.getStoragePath` dan `Ecdsa` sama dengan aslinya: cache di `files/Xal.*` + prefs `com.microsoft.xal.crypto`, tanpa mode takeover.
+- Tombol akun di launcher hanya menampilkan gamertag dari cache login game, dengan pilihan Ganti akun / Keluar (game ditutup dulu supaya cache tidak ditulis ulang).
+- Mulai Minecraft langsung membuka game, tanpa dialog akun.
+- Migrasi sekali: sisa login launcher lama (`files/xal/`, prefs `org.prismarine.xal.crypto`, flag `launcherManagedMcLoginEnabled`) dihapus. Login yang sudah ada di game tetap dipakai.
 
 ## V0.0.121: perbaikan akun (launcher + game)
 - Tanpa akun dan tanpa internet, tombol Mulai Minecraft tidak lagi memblokir; ditawari login via game.

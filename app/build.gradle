@@ -8,8 +8,8 @@ android {
         applicationId 'com.prismarine.launcher'
         minSdk 26
         targetSdk 28
-versionCode 121
-        versionName '0.0.121'
+versionCode 122
+        versionName '0.0.122'
         ndk {
             abiFilters 'armeabi-v7a'
         }
@@ -65,11 +65,5 @@ versionCode 121
 dependencies {
     implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:4.3'
 
-    // Xbox / Microsoft Auth
-    implementation 'net.raphimc:MinecraftAuth:5.0.2'
-    implementation 'net.lenni0451.commons:httpclient:1.9.2'
-    implementation 'net.lenni0451.commons:gson:1.9.2'
-
-    // Gson
-    implementation 'com.google.code.gson:gson:2.13.1'
+    // V0.0.122: MinecraftAuth/Gson dibuang - login memakai sistem bawaan Minecraft (XAL) di dalam game
 }

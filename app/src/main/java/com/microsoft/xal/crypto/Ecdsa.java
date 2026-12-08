@@ -39,19 +39,11 @@ public class Ecdsa {
     private KeyPair keyPair;
     private String uniqueId;
 
+    // V0.0.122: selalu prefs asli Minecraft (login bawaan game), mode takeover launcher dibuang.
     private static SharedPreferences getCryptoPrefs(Context context) {
-        boolean takeover = false;
-        try {
-            SharedPreferences sp = (context.getApplicationContext() != null ? context.getApplicationContext() : context).getSharedPreferences("feature_settings", 4);
-            String json = sp.getString("settings_json", null);
-            if (json != null) {
-                org.json.JSONObject obj = new org.json.JSONObject(json);
-                takeover = obj.optBoolean("launcherManagedMcLoginEnabled", false);
-            }
-        } catch (Throwable ignored) {}
-        String name = takeover ? "org.prismarine.xal.crypto" : "com.microsoft.xal.crypto";
-        return (context.getApplicationContext() != null ? context.getApplicationContext() : context).getSharedPreferences(name, 4);
-   }
+        return (context.getApplicationContext() != null ? context.getApplicationContext() : context)
+                .getSharedPreferences("com.microsoft.xal.crypto", 4);
+    }
 
     public static Ecdsa restoreKeyAndId(Context context) throws ClassCastException, IllegalArgumentException, NoSuchProviderException, NoSuchAlgorithmException, InvalidKeySpecException {
         SharedPreferences sharedPreferences = getCryptoPrefs(context);

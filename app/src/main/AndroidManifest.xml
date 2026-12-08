@@ -48,11 +48,6 @@
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:screenOrientation="sensorLandscape">
         </activity>
-        <activity
-            android:name="com.prismarine.launcher.auth.MsftLoginActivity"
-            android:label="Login Microsoft"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <!-- XAL: login Microsoft interaktif milik Minecraft (diambil dari manifest MC 1.26.66.1) -->
         <activity
