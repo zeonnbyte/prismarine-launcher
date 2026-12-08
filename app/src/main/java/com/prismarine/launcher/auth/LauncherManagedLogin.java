@@ -26,7 +26,7 @@ public final class LauncherManagedLogin {
     private static void set(Context ctx, boolean value) {
         try {
             SharedPreferences sp = ctx.getApplicationContext()
-                    .getSharedPreferences(SP_NAME, Context.MODE_PRIVATE);
+                    .getSharedPreferences(SP_NAME, Context.MODE_MULTI_PROCESS);
             String old = sp.getString(KEY_JSON, null);
             JSONObject json = (old != null && !old.isEmpty()) ? new JSONObject(old) : new JSONObject();
             json.put("launcherManagedMcLoginEnabled", value);

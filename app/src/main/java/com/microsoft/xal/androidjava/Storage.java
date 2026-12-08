@@ -18,7 +18,7 @@ public class Storage {
         String result = app.getFilesDir().getPath();
         boolean takeover = false;
         try {
-            String json = app.getSharedPreferences("feature_settings", Context.MODE_PRIVATE).getString("settings_json", null);
+            String json = app.getSharedPreferences("feature_settings", Context.MODE_MULTI_PROCESS).getString("settings_json", null);
             if (json != null) takeover = new JSONObject(json).optBoolean("launcherManagedMcLoginEnabled", false);
         } catch (Throwable ignored) { }
         if (takeover) {

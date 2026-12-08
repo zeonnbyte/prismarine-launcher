@@ -22,16 +22,32 @@ public class Ecdsa {
     private static final String KEY_ALIAS_PREFIX = "xal_";
 
     static {
-        try { Security.insertProviderAt((Provider) Class.forName("org.spongycastle.jce.provider.BouncyCastleProvider").getDeclaredConstructor().newInstance(), 1); } catch (Throwable ignored) { }
+        ensureSc();
     }
 
     private KeyPair keyPair;
     private String uniqueId;
 
+    static synchronized void ensureSc() {
+        if (Security.getProvider("SC") != null) return;
+        String n = "org.spongycastle.jce.provider.BouncyCastleProvider";
+        ClassLoader[] cls = { com.prismarine.launcher.MinecraftLoader.direct,
+                Thread.currentThread().getContextClassLoader(), Ecdsa.class.getClassLoader() };
+        Throwable last = null;
+        for (ClassLoader cl : cls) {
+            if (cl == null) continue;
+            try {
+                Security.insertProviderAt((Provider) Class.forName(n, true, cl).getDeclaredConstructor().newInstance(), 1);
+                if (Security.getProvider("SC") != null) return;
+            } catch (Throwable t) { last = t; }
+        }
+        try { com.prismarine.launcher.Log.e("Ecdsa: provider SC gagal dipasang", last != null ? last : new IllegalStateException("provider SC tidak ada")); } catch (Throwable ignored) { }
+    }
+
     private static SharedPreferences getCryptoPrefs(Context context) {
         boolean takeover = false;
         try {
-            SharedPreferences sp = (context.getApplicationContext() != null ? context.getApplicationContext() : context).getSharedPreferences("feature_settings", 0);
+            SharedPreferences sp = (context.getApplicationContext() != null ? context.getApplicationContext() : context).getSharedPreferences("feature_settings", 4);
             String json = sp.getString("settings_json", null);
             if (json != null) {
                 org.json.JSONObject obj = new org.json.JSONObject(json);
@@ -39,10 +55,11 @@ public class Ecdsa {
             }
         } catch (Throwable ignored) {}
         String name = takeover ? "org.prismarine.xal.crypto" : "com.microsoft.xal.crypto";
-        return (context.getApplicationContext() != null ? context.getApplicationContext() : context).getSharedPreferences(name, 0);
+        return (context.getApplicationContext() != null ? context.getApplicationContext() : context).getSharedPreferences(name, 4);
    }
 
     public static Ecdsa restoreKeyAndId(Context context) throws ClassCastException, IllegalArgumentException, NoSuchProviderException, NoSuchAlgorithmException, InvalidKeySpecException {
+        ensureSc();
         SharedPreferences sharedPreferences = getCryptoPrefs(context);
         if (!sharedPreferences.contains("id") || !sharedPreferences.contains("public") || !sharedPreferences.contains("private")) {
             SharedPreferences.Editor edit = sharedPreferences.edit();
@@ -81,6 +98,7 @@ public class Ecdsa {
     }
 
     public void generateKey(String str) throws NoSuchProviderException, NoSuchAlgorithmException, InvalidAlgorithmParameterException {
+        ensureSc();
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("ECDSA", "SC");
         keyPairGenerator.initialize(new ECGenParameterSpec(EC_ALGORITHM_NAME));
         this.uniqueId = str;

@@ -1500,6 +1500,7 @@ public final class MinecraftLoader {
                 Object e = ec.getMethod("restoreKeyAndId", Context.class).invoke(null, c);
                 Log.i("xalDiag: Ecdsa.restoreKeyAndId = " + (e == null ? "NULL (prefs kosong/rusak)" : "OK id=" + ec.getMethod("getUniqueId").invoke(e)));
             } catch (Throwable t) { Log.e("xalDiag: Ecdsa gagal", t); }
+            try { Class<?> ec2 = Class.forName("com.microsoft.xal.crypto.Ecdsa", true, cl); Object e2 = ec2.getDeclaredConstructor().newInstance(); ec2.getMethod("generateKey", String.class).invoke(e2, "diag"); Log.i("xalDiag: generateKey OK, provider SC=" + java.security.Security.getProvider("SC")); } catch (Throwable t) { Log.e("xalDiag: generateKey GAGAL (cek provider SC)", t); }
             try {
                 File[] fs = dir.listFiles();
                 if (fs != null) for (File f : fs) {

@@ -47,7 +47,7 @@ public class XalExporter {
             if (flag.getBoolean("reset_v100", false)) return;
             XalMirror.clean(ctx);
             deleteDirectory(new File(ctx.getFilesDir(), "xal"));
-            ctx.getSharedPreferences(PREFS_KEY, Context.MODE_PRIVATE).edit().clear().commit();
+            ctx.getSharedPreferences(PREFS_KEY, Context.MODE_MULTI_PROCESS).edit().clear().commit();
             new File(ctx.getApplicationInfo().dataDir, "shared_prefs/" + PREFS_KEY + ".xml").delete();
             flag.edit().putBoolean("reset_v100", true).commit();
             com.prismarine.launcher.Log.i("resetForNativeLogin: cache XAL dibersihkan");
@@ -102,7 +102,7 @@ public class XalExporter {
         File nativeDefault = new File(directory, "Xal." + TITLE_ID + ".Production.Default.json");
         if (nativeMsa.isFile() && nativeDefault.isFile()) {
             String expectedId = "{" + stringValue(json, "deviceId") + "}";
-            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_KEY, Context.MODE_PRIVATE);
+            SharedPreferences prefs = ctx.getSharedPreferences(PREFS_KEY, Context.MODE_MULTI_PROCESS);
             if (!expectedId.equals(prefs.getString("id", ""))) writeDeviceIdentity(ctx, json);
             return true;
         }
@@ -306,7 +306,7 @@ public class XalExporter {
                 else file.delete();
             }
         }
-        if (!ctx.getSharedPreferences(PREFS_KEY, Context.MODE_PRIVATE).edit().clear().commit()) {
+        if (!ctx.getSharedPreferences(PREFS_KEY, Context.MODE_MULTI_PROCESS).edit().clear().commit()) {
             throw new IllegalStateException("Minecraft credentials could not be cleared.");
         }
     }
@@ -315,7 +315,7 @@ public class XalExporter {
         if (!authJson.has("deviceKeyPair") || !authJson.get("deviceKeyPair").isJsonObject()) return;
         JsonObject kp = authJson.getAsJsonObject("deviceKeyPair");
         if (!kp.has("publicKey") || !kp.has("privateKey")) return;
-        SharedPreferences.Editor edit = ctx.getSharedPreferences(PREFS_KEY, Context.MODE_PRIVATE).edit();
+        SharedPreferences.Editor edit = ctx.getSharedPreferences(PREFS_KEY, Context.MODE_MULTI_PROCESS).edit();
         edit.putString("id", "{" + (authJson.has("deviceId") ? authJson.get("deviceId").getAsString() : "") + "}");
         try {
             byte[] pubBytes = Base64.decode(kp.get("publicKey").getAsString(), Base64.DEFAULT);
