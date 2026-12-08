@@ -226,6 +226,17 @@ public final class Log {
 
     // ---------------------------------------------------------------- xal live
     private static volatile boolean xalStreaming;
+    private static final List<Writer> XAL_WS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** V0.0.125: catat satu baris status ke log game DAN xal-live.log (logcat tidak punya log XAL native). */
+    public static void xal(String msg) {
+        i(msg);
+        String ln = new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date())
+                + " XALNET " + msg + "\n";
+        for (Writer w : XAL_WS) {
+            try { synchronized (w) { w.write(ln); w.flush(); } } catch (Throwable ignored) { }
+        }
+    }
 
     /**
      * V0.0.115: stream logcat baris XAL/login ke xal-live.log SECARA LIVE selama game jalan,
@@ -240,7 +251,7 @@ public final class Log {
             for (File f : sinks.keySet()) dirs.add(f.getParentFile());
         }
         new Thread(() -> {
-            List<Writer> ws = new ArrayList<>();
+            List<Writer> ws = XAL_WS;
             Process p = null;
             try {
                 for (File dir : dirs) {
@@ -249,7 +260,7 @@ public final class Log {
                     } catch (Throwable ignored) { }
                 }
                 java.util.regex.Pattern xp = java.util.regex.Pattern.compile(
-                        "(?i)xal|xbl|xsts|mooshroom|BrowserLaunch|WebKitWebView|IntentHandler|ms-xal"
+                        "(?i)xal|xbl|xsts|mooshroom|BrowserLaunch|WebKitWebView|IntentHandler|ms-xal|NetworkObserver|libHttpClient|HCTrace|xboxlive"
                         + "|sign.?in|device token|title token|SecurityException|ActivityNotFound|Permission Denial");
                 p = new ProcessBuilder("logcat", "-v", "threadtime", "-T", "1")
                         .redirectErrorStream(true).start();

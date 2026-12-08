@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.124
+# Prismarine Launcher V0.0.125
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -18,6 +18,12 @@ gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
 Hasil build otomatis muncul di tab Releases (tag V0.0.30).
+
+## V0.0.125: status jaringan XAL dicatat terus
+Native XAL/libHttpClient tidak menulis apa pun ke logcat, jadi sebab "Failed to login (Mooshroom)" tidak pernah terlihat.
+`NetDiag` sekarang mencatat sejak proses game start (tiap 3 detik selama 90 detik pertama, lalu tiap 15 detik): jaringan aktif,
+validated, DNS server, Private DNS, resolve 6 host login/Xbox, dan HTTPS ke user.auth.xboxlive.com tiap 30 detik.
+Baris `netWatch` masuk ke game-*.log dan xal-live.log.
 
 ## V0.0.124: reset XAL bersih
 - Sekali saat update: hapus semua `files/Xal.*` dan kunci perangkat `com.microsoft.xal.crypto` sisa versi lama (cache palsu V0.0.100-V0.0.121 tidak cocok dengan kunci asli -> Mooshroom). Setelah itu Sign in di dalam game seperti biasa.
