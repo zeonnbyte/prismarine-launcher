@@ -1487,6 +1487,21 @@ public final class MinecraftLoader {
             try { Thread.sleep(8000); } catch (InterruptedException e) { return; }
             ClassLoader cl = c.getClassLoader();
             File dir = c.getFilesDir();
+            // V0.0.123: catat asal + API class Java XAL yang dipakai game (harus dari dex Minecraft, bukan launcher)
+            for (String cn : new String[]{"com.microsoft.xal.androidjava.Storage", "com.microsoft.xal.crypto.Ecdsa",
+                    "com.microsoft.xal.crypto.EccPubKey", "com.microsoft.xal.crypto.ShaHasher",
+                    "com.microsoft.xal.browser.BrowserSelector", "com.microsoft.xal.browser.BrowserLaunchActivity",
+                    "com.microsoft.xal.browser.WebKitWebViewController", "com.microsoft.xal.browser.IntentHandler"}) {
+                try {
+                    Class<?> k = Class.forName(cn, false, cl);
+                    StringBuilder sb = new StringBuilder();
+                    for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
+                        if (java.lang.reflect.Modifier.isStatic(m.getModifiers())) sb.append("static ");
+                        sb.append(m.getName()).append(java.util.Arrays.toString(m.getParameterTypes()).replace("class ", "")).append("; ");
+                    }
+                    Log.i("xalDiag: " + cn + " loader=" + k.getClassLoader() + " api=" + sb);
+                } catch (Throwable t) { Log.e("xalDiag: class " + cn + " tidak bisa dimuat", t); }
+            }
             try {
                 Class<?> st = Class.forName("com.microsoft.xal.androidjava.Storage", false, cl);
                 Object p = st.getMethod("getStoragePath", Context.class).invoke(null, c);

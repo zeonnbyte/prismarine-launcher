@@ -152,6 +152,13 @@ public final class Log {
                 String msg = ex.getMessage();
                 if (msg != null && msg.contains("FirebaseApp")) return;
             }
+            // V0.0.123: launcher tidak membawa komponen Firebase Messaging, jadi thread token notifikasi
+            // Minecraft (NotificationListenerService.retrieveDeviceToken) melempar NPE dan membunuh game
+            // ~25 detik setelah dibuka. Notifikasi push tidak dipakai; biarkan thread itu mati saja.
+            if (ex instanceof NullPointerException) {
+                String msg = ex.getMessage();
+                if (msg != null && msg.contains("Firebase Messaging")) return;
+            }
             if (prev != null) prev.uncaughtException(th, ex);
         });
     }
