@@ -72,6 +72,18 @@ public final class Log {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** Folder log yang dipakai Log (dipakai juga oleh DebugHub). Kosong kalau Log.init() belum dipanggil. */
+    public static List<File> logDirs() {
+        if (app == null) return new ArrayList<>();
+        try {
+            return candidateDirs();
+        } catch (Throwable t) {
+            List<File> l = new ArrayList<>();
+            l.add(new File(app.getFilesDir(), "logs"));
+            return l;
+        }
+    }
+
     private static List<File> candidateDirs() {
         List<File> l = new ArrayList<>();
         if (canWritePublic()) {
