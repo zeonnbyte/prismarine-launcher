@@ -68,6 +68,7 @@ public class XalExporter {
     public static void exportActiveAccountOrThrow(Context ctx) {
         if (!FORGE_ENABLED) return;
         MsftAccountStore.MsftAccount active = MsftAccountStore.getActive(ctx);
+        if (active != null && active.nativeLogin) return; // V0.0.120: data XAL milik game sendiri, jangan disentuh
         if (active == null || active.serializedAuthManager == null) {
             clearXalData(ctx);
             return;
@@ -78,6 +79,7 @@ public class XalExporter {
 
     public static boolean prepareCachedAccount(Context ctx, MsftAccountStore.MsftAccount account) {
         if (!FORGE_ENABLED) return true;
+        if (account != null && account.nativeLogin) return XalNativeImporter.hasNativeLoginData(ctx);
         try {
             return prepareCachedAccountOrThrow(ctx, account);
         } catch (RuntimeException error) {

@@ -158,12 +158,13 @@ public class LauncherActivity extends Activity {
 
     private void launchGameNow(Button play, boolean withAccount) throws Exception {
         MsftAccountStore.MsftAccount act = withAccount ? MsftAccountStore.getActive(this) : null;
-        if (act != null) {
+        if (act != null && !act.nativeLogin) {
             XalExporter.exportActiveAccountOrThrow(this);
             // Akun launcher aktif: game tidak perlu menampilkan login sendiri.
             LauncherManagedLogin.enable(this);
         } else {
-            // Tanpa akun: flag lama bisa masih true dari sesi sebelumnya, matikan.
+            // Tanpa akun, atau akun hasil login game (V0.0.120): game memakai cache XAL aslinya sendiri.
+            // Flag lama bisa masih true dari sesi sebelumnya, matikan.
             LauncherManagedLogin.disable(this);
         }
         File dir = MinecraftLoader.extract(this);
@@ -176,7 +177,14 @@ public class LauncherActivity extends Activity {
 
     /** Akun yang login lewat game dibaca dari cache XAL native lalu disimpan ke launcher. */
     private void checkForNativeLogin() {
-        if (MsftAccountStore.getActive(this) != null) return;
+        MsftAccountStore.MsftAccount cur = MsftAccountStore.getActive(this);
+        if (cur != null && cur.nativeLogin && !XalNativeImporter.hasNativeLoginData(this)) {
+            // V0.0.120: user sign out di dalam game -> cache XAL hilang, samakan daftar akun launcher.
+            try { MsftAccountStore.remove(this, cur.id); } catch (Throwable t) { Log.e("hapus akun game basi gagal", t); }
+            recreate();
+            return;
+        }
+        if (cur != null) return;
         if (!XalNativeImporter.hasNativeLoginData(this)) return;
         XalNativeImporter.importAsync(this, new XalNativeImporter.Callback() {
             @Override public void onImported(MsftAccountStore.MsftAccount account) {

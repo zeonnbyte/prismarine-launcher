@@ -21,28 +21,23 @@ public class Ecdsa {
     private static final String EC_ALGORITHM_NAME = "secp256r1";
     private static final String KEY_ALIAS_PREFIX = "xal_";
 
+    // V0.0.120: sama seperti Ecdsa asli Minecraft - Conscrypt bawaan MC hanya dipasang di SDK < 29.
+    // (Provider SpongyCastle "SC" TIDAK ada di dex Minecraft, jadi hack SC dari Levi dibuang.)
     static {
-        ensureSc();
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            try {
+                ClassLoader cl = com.prismarine.launcher.MinecraftLoader.direct != null
+                        ? com.prismarine.launcher.MinecraftLoader.direct : Ecdsa.class.getClassLoader();
+                Class<?> cc = Class.forName("org.conscrypt.Conscrypt", true, cl);
+                Security.insertProviderAt((Provider) cc.getMethod("newProvider").invoke(null), 1);
+            } catch (Throwable t) {
+                try { com.prismarine.launcher.Log.e("Ecdsa: Conscrypt gagal dipasang (lanjut)", t); } catch (Throwable ignored) { }
+            }
+        }
     }
 
     private KeyPair keyPair;
     private String uniqueId;
-
-    static synchronized void ensureSc() {
-        if (Security.getProvider("SC") != null) return;
-        String n = "org.spongycastle.jce.provider.BouncyCastleProvider";
-        ClassLoader[] cls = { com.prismarine.launcher.MinecraftLoader.direct,
-                Thread.currentThread().getContextClassLoader(), Ecdsa.class.getClassLoader() };
-        Throwable last = null;
-        for (ClassLoader cl : cls) {
-            if (cl == null) continue;
-            try {
-                Security.insertProviderAt((Provider) Class.forName(n, true, cl).getDeclaredConstructor().newInstance(), 1);
-                if (Security.getProvider("SC") != null) return;
-            } catch (Throwable t) { last = t; }
-        }
-        try { com.prismarine.launcher.Log.e("Ecdsa: provider SC gagal dipasang", last != null ? last : new IllegalStateException("provider SC tidak ada")); } catch (Throwable ignored) { }
-    }
 
     private static SharedPreferences getCryptoPrefs(Context context) {
         boolean takeover = false;
@@ -59,7 +54,6 @@ public class Ecdsa {
    }
 
     public static Ecdsa restoreKeyAndId(Context context) throws ClassCastException, IllegalArgumentException, NoSuchProviderException, NoSuchAlgorithmException, InvalidKeySpecException {
-        ensureSc();
         SharedPreferences sharedPreferences = getCryptoPrefs(context);
         if (!sharedPreferences.contains("id") || !sharedPreferences.contains("public") || !sharedPreferences.contains("private")) {
             SharedPreferences.Editor edit = sharedPreferences.edit();
@@ -98,11 +92,11 @@ public class Ecdsa {
     }
 
     public void generateKey(String str) throws NoSuchProviderException, NoSuchAlgorithmException, InvalidAlgorithmParameterException {
-        ensureSc();
         KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("EC");
         keyPairGenerator.initialize(new ECGenParameterSpec(EC_ALGORITHM_NAME));
         this.uniqueId = str;
         this.keyPair = keyPairGenerator.generateKeyPair();
+        try { com.prismarine.launcher.Log.i("Ecdsa.generateKey OK id=" + str + " provider=" + keyPairGenerator.getProvider().getName()); } catch (Throwable ignored) { }
     }
 
     public EccPubKey getPublicKey() {
@@ -122,10 +116,15 @@ public class Ecdsa {
     }
 
     public byte[] sign(byte[] bArr) throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {
-        Signature signature = Signature.getInstance(ECDSA_SIGNATURE_NAME);
-        signature.initSign(this.keyPair.getPrivate());
-        signature.update(bArr);
-        return toP1363SignedBuffer(signature.sign());
+        try {
+            Signature signature = Signature.getInstance(ECDSA_SIGNATURE_NAME);
+            signature.initSign(this.keyPair.getPrivate());
+            signature.update(bArr);
+            return toP1363SignedBuffer(signature.sign());
+        } catch (NoSuchAlgorithmException | InvalidKeyException | SignatureException | RuntimeException e) {
+            try { com.prismarine.launcher.Log.e("Ecdsa.sign GAGAL", e); } catch (Throwable ignored) { }
+            throw e;
+        }
     }
 
     public byte[] hashAndSign(byte[] bArr) throws NoSuchAlgorithmException, InvalidKeyException, SignatureException {

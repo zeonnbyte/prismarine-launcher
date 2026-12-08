@@ -462,7 +462,7 @@ public final class MinecraftLoader {
         } catch (Throwable t) {
             Log.e("load stub pairipcore gagal (lanjut saja)", t);
         }
-        try { Class<?> cc = Class.forName("org.conscrypt.Conscrypt", true, cl); java.security.Provider pv = (java.security.Provider) cc.getMethod("newProvider").invoke(null); Log.i("V0.0.115: Conscrypt dipasang, posisi=" + java.security.Security.insertProviderAt(pv, 1)); } catch (Throwable t3) { Log.e("V0.0.115: Conscrypt gagal (lanjut saja)", t3); }
+        // V0.0.120: Conscrypt TIDAK dipasang di sini lagi (Minecraft asli hanya memasangnya di SDK < 29, lewat Ecdsa).
         // V0.0.44: load libmaesdk.so (prebuilt patched binary) sebelum preload dependencies.
         // Binary asli dari MC di-patch: DT_INIT, DT_INIT_ARRAY, DT_FINI_ARRAY dihapus dari dynamic section
         // supaya linker tidak panggil constructor sama sekali (cegah SIGILL), tapi semua symbol

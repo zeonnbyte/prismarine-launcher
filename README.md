@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.117
+# Prismarine Launcher V0.0.120
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -18,6 +18,13 @@ gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
 Hasil build otomatis muncul di tab Releases (tag V0.0.30).
+
+## V0.0.120: perbaikan sistem Xbox
+- Ecdsa disamakan dengan Ecdsa asli Minecraft (provider SpongyCastle "SC" tidak ada di dex MC, hack-nya dibuang; Conscrypt hanya SDK < 29).
+- Login Microsoft di game selalu lewat WebView dalam proses (BrowserSelector pengganti), tidak lagi lewat Chrome Custom Tabs yang redirect-nya bisa nyasar ke Minecraft asli.
+- WebView proses game memakai data dir terpisah (cegah crash WebView dua proses).
+- Akun hasil login di game tidak lagi di-login ulang/dipalsukan: cache XAL game dibiarkan, launcher hanya mencatat gamertag.
+- Conscrypt tidak dipasang paksa lagi sebelum game.
 
 ## V0.0.101: perbaiki layar login nyangkut
 Setelah Authorized, akun disimpan tanpa refresh ulang semua token, error tampil sebagai dialog, dan tombol akun membuka menu Kelola akun. Cache XAL tidak lagi dipalsukan.

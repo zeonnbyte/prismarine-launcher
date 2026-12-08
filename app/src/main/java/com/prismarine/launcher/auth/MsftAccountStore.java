@@ -30,6 +30,8 @@ public class MsftAccountStore {
         public long lastUpdated;
         public boolean active;
         public String serializedAuthManager;
+        /** V0.0.120: true = akun hasil login di dalam game; data XAL asli ada di files/Xal.* dan dipakai game apa adanya. */
+        public boolean nativeLogin;
 
         public MsftAccount() {}
 
@@ -109,6 +111,7 @@ public class MsftAccountStore {
         if (active == null || !id.equals(active.id)) {
             throw new IllegalStateException("The active Microsoft account changed. Launch Minecraft again.");
         }
+        if (active.nativeLogin) return;
         XalExporter.exportActiveAccountOrThrow(ctx);
     }
 
@@ -139,15 +142,40 @@ public class MsftAccountStore {
         return target;
     }
 
+    /** V0.0.120: simpan akun hasil login di game (tanpa jaringan, tanpa memalsukan cache XAL). */
+    public static synchronized MsftAccount addNative(Context ctx, String msUserId, String gamertag, String xuid) {
+        List<MsftAccount> list = list(ctx);
+        for (MsftAccount a : list) a.active = false;
+        MsftAccount target = null;
+        for (MsftAccount a : list) {
+            if (msUserId != null && msUserId.equals(a.msUserId)) { target = a; break; }
+        }
+        if (target == null) {
+            target = new MsftAccount(UUID.randomUUID().toString(), msUserId, gamertag, gamertag, xuid, null,
+                    System.currentTimeMillis(), true, null);
+            list.add(target);
+        }
+        target.nativeLogin = true;
+        target.serializedAuthManager = null;
+        target.active = true;
+        if (!TextUtils.isEmpty(gamertag)) { target.xboxGamertag = gamertag; target.minecraftUsername = gamertag; }
+        if (!TextUtils.isEmpty(xuid)) target.xuid = xuid;
+        target.lastUpdated = System.currentTimeMillis();
+        save(ctx, list);
+        return target;
+    }
+
     public static synchronized void remove(Context ctx, String id) {
         List<MsftAccount> list = list(ctx);
         String removedUserId = null;
+        boolean removedNative = false;
         Iterator<MsftAccount> it = list.iterator();
         while (it.hasNext()) {
             MsftAccount a = it.next();
             if (a.id.equals(id)) {
                 it.remove();
                 removedUserId = a.msUserId;
+                removedNative = a.nativeLogin;
             }
         }
         boolean hasActive = false;
@@ -155,6 +183,7 @@ public class MsftAccountStore {
         if (!hasActive && !list.isEmpty()) list.get(0).active = true;
         save(ctx, list);
         XalExporter.removeAccountData(ctx, removedUserId);
+        if (removedNative) XalNativeImporter.deleteNativeFiles(ctx); // game kembali minta login
         if (list.isEmpty()) XalExporter.exportActiveAccount(ctx);
         else XalExporter.prepareCachedAccount(ctx, getActive(ctx));
     }

@@ -13,6 +13,11 @@ public class App extends Application {
         super.attachBaseContext(base);
         if (Build.VERSION.SDK_INT >= 28) HiddenApiBypass.addHiddenApiExemptions("L");
         if (isGame()) {
+            // V0.0.120: proses game dan launcher sama-sama memakai WebView (login Xbox). Tanpa suffix
+            // terpisah, WebView kedua crash ("Using WebView from more than one process at once").
+            if (Build.VERSION.SDK_INT >= 28) {
+                try { android.webkit.WebView.setDataDirectorySuffix("game"); } catch (Throwable ignored) { }
+            }
             MinecraftLoader.initStrategy(base);
             MinecraftLoader.installDirectLoader(base);
             MinecraftLoader.earlyPairip(base);

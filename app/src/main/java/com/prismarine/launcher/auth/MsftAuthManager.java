@@ -269,6 +269,10 @@ public final class MsftAuthManager {
 
     static synchronized LaunchAccountState prepareAccountForLaunch(Context context, boolean online, HttpClient client) throws Exception {
         MsftAccountStore.MsftAccount active = MsftAccountStore.getActive(context);
+        // V0.0.120: akun hasil login di game dikelola XAL game sendiri; launcher tidak refresh/menimpa apa pun.
+        if (active != null && active.nativeLogin) {
+            return XalNativeImporter.hasNativeLoginData(context) ? LaunchAccountState.READY : LaunchAccountState.NO_ACCOUNT;
+        }
         if (!online) return prepareCachedAccount(context, active);
         if (active == null) return LaunchAccountState.NO_ACCOUNT;
         try {

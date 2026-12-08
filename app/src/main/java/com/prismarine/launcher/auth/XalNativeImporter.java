@@ -3,19 +3,20 @@ package com.prismarine.launcher.auth;
 import android.content.Context;
 import android.util.AtomicFile;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
-import net.raphimc.minecraftauth.bedrock.BedrockAuthManager;
 
 import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Skenario "login lewat game": saat belum ada akun launcher aktif, Storage pengganti mengarahkan
- * XAL native ke files/. Setelah user login Xbox di dalam game, file Xal.* muncul di sana.
- * Class ini membaca refresh token dari file itu, login ulang, lalu menyimpannya sebagai akun launcher.
+ * Skenario "login lewat game". V0.0.120: akun TIDAK lagi di-login ulang lewat MinecraftAuth dan file
+ * XAL milik game TIDAK dihapus. Game memakai cache XAL aslinya sendiri (persis Minecraft asli);
+ * launcher cuma membaca nama gamertag/XUID dari cache itu untuk ditampilkan. Tanpa jaringan, jadi
+ * tidak ada risiko merusak refresh token yang dipakai game.
  */
 public final class XalNativeImporter {
     private static final String PREFIX = "Xal." + XalExporter.TITLE_ID + ".Production.";
@@ -34,7 +35,13 @@ public final class XalNativeImporter {
 
     /** True kalau ada cache XAL hasil login game di files/ (bukan di files/xal/). */
     public static boolean hasNativeLoginData(Context ctx) {
-        return new File(ctx.getApplicationContext().getFilesDir(), PREFIX + "Default.json").isFile();
+        File f = new File(ctx.getApplicationContext().getFilesDir(), PREFIX + "Default.json");
+        if (!f.isFile() && !new File(f.getPath() + ".bak").exists()) return false;
+        try {
+            return !stringField(readJson(f), "default").isEmpty();
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public static void importAsync(Context ctx, Callback callback) {
@@ -46,7 +53,7 @@ public final class XalNativeImporter {
                 if (account != null) callback.onImported(account);
             } catch (Throwable t) {
                 com.prismarine.launcher.Log.e("XalNativeImporter gagal", t);
-                callback.onError(MsftAuthManager.describeError(t));
+                callback.onError(String.valueOf(t.getMessage()));
             } finally {
                 RUNNING.set(false);
             }
@@ -56,34 +63,45 @@ public final class XalNativeImporter {
     private static MsftAccountStore.MsftAccount importNow(Context ctx) throws Exception {
         File filesDir = ctx.getFilesDir();
         File defaultFile = new File(filesDir, PREFIX + "Default.json");
-        if (!defaultFile.isFile()) return null;
+        if (!defaultFile.isFile() && !new File(defaultFile.getPath() + ".bak").exists()) return null;
 
         String fileId = stringField(readJson(defaultFile), "default");
         if (fileId.isEmpty()) return null;
 
         String b64 = android.util.Base64.encodeToString(fileId.getBytes(StandardCharsets.UTF_8),
                 android.util.Base64.URL_SAFE | android.util.Base64.NO_PADDING | android.util.Base64.NO_WRAP);
-        File msaFile = new File(filesDir, PREFIX + "Msa." + b64 + ".json");
-        if (!msaFile.isFile()) {
-            com.prismarine.launcher.Log.i("XalNativeImporter: file Msa belum ada, dilewati");
-            return null;
+        String gamertag = "";
+        String xuid = "";
+        try {
+            File userFile = new File(filesDir, PREFIX + "RETAIL.User." + b64 + ".json");
+            if (userFile.isFile() || new File(userFile.getPath() + ".bak").exists()) {
+                JsonObject user = readJson(userFile);
+                JsonArray tokens = user.has("tokens") && user.get("tokens").isJsonArray() ? user.getAsJsonArray("tokens") : new JsonArray();
+                for (JsonElement te : tokens) {
+                    if (!te.isJsonObject()) continue;
+                    JsonObject data = te.getAsJsonObject().has("TokenData") && te.getAsJsonObject().get("TokenData").isJsonObject()
+                            ? te.getAsJsonObject().getAsJsonObject("TokenData") : null;
+                    if (data == null || !data.has("DisplayClaims") || !data.get("DisplayClaims").isJsonObject()) continue;
+                    JsonObject claims = data.getAsJsonObject("DisplayClaims");
+                    if (!claims.has("xui") || !claims.get("xui").isJsonArray() || claims.getAsJsonArray("xui").size() == 0) continue;
+                    JsonObject xui = claims.getAsJsonArray("xui").get(0).getAsJsonObject();
+                    if (gamertag.isEmpty()) gamertag = stringField(xui, "gtg");
+                    if (xuid.isEmpty()) xuid = stringField(xui, "xid");
+                    if (!gamertag.isEmpty() && !xuid.isEmpty()) break;
+                }
+            }
+        } catch (Throwable t) {
+            com.prismarine.launcher.Log.e("XalNativeImporter: baca gamertag gagal (lanjut)", t);
         }
-        String refreshToken = stringField(readJson(msaFile), "refresh_token");
-        if (refreshToken.isEmpty()) {
-            com.prismarine.launcher.Log.i("XalNativeImporter: refresh_token kosong, dilewati");
-            return null;
-        }
-
-        BedrockAuthManager authManager = MsftAuthManager.loginWithRefreshToken(refreshToken);
-        MsftAccountStore.MsftAccount account = MsftAuthManager.saveFreshLogin(ctx, authManager);
-        cleanNativeFiles(filesDir);
-        com.prismarine.launcher.Log.i("XalNativeImporter: akun dari game tersimpan");
+        if (gamertag.isEmpty()) gamertag = "Akun game";
+        MsftAccountStore.MsftAccount account = MsftAccountStore.addNative(ctx, fileId, gamertag, xuid);
+        com.prismarine.launcher.Log.i("XalNativeImporter: akun dari game dicatat (" + gamertag + "), file XAL game dibiarkan");
         return account;
     }
 
-    /** Hapus hanya file XAL di files/ (bukan subfolder xal/). Dipanggil setelah import sukses. */
-    private static void cleanNativeFiles(File filesDir) {
-        File[] files = filesDir.listFiles();
+    /** Hapus cache XAL milik game (dipanggil saat akun hasil login game dihapus dari launcher). */
+    public static void deleteNativeFiles(Context ctx) {
+        File[] files = ctx.getApplicationContext().getFilesDir().listFiles();
         if (files == null) return;
         for (File f : files) {
             if (f.isFile() && f.getName().startsWith("Xal.")) f.delete();
