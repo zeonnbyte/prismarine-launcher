@@ -1,4 +1,4 @@
-# Prismarine Launcher V0.0.120
+# Prismarine Launcher V0.0.121
 Launcher Minecraft Bedrock (sertifikat CN=ZeonnByte) yang memakai libminecraftpe.so dari Minecraft asli di HP (tanpa bundel lib sendiri).
 
 1. `./scripts/make-keystore.sh PASSWORD` -> bikin keystore (CN=ZeonnByte)
@@ -18,6 +18,17 @@ gh secret set KEY_ALIAS         -R USER/REPO -b "zeonnbyte"
 gh secret set KEY_PASSWORD      -R USER/REPO -b "PASSWORD_KAMU"
 ```
 Hasil build otomatis muncul di tab Releases (tag V0.0.30).
+
+## V0.0.121: perbaikan akun (launcher + game)
+- Tanpa akun dan tanpa internet, tombol Mulai Minecraft tidak lagi memblokir; ditawari login via game.
+- Error akun saat Mulai Minecraft tampil sebagai dialog jelas (Login ulang / Main tanpa akun), bukan toast mentah.
+- Menu Kelola akun: baris "Login lewat game", konfirmasi sebelum hapus, nama akun tidak pernah "null".
+- "Login lewat game" kini diimpor ke launcher walau masih ada akun launcher aktif; ganti akun di dalam game ikut mengganti akun launcher.
+- Game hanya punya satu cache XAL, jadi akun hasil login game yang lama dibuang saat akun game baru diimpor.
+- Login WebView: kode otorisasi tidak diproses dua kali, cookie dibersihkan agar bisa tambah akun lain, Back mundur dulu, error dari Microsoft ditampilkan.
+- Login Device Code: tombol "Buka di browser".
+- Versi game untuk request sertifikat Bedrock diambil dari Minecraft yang terinstal.
+- Pesan error akun diindonesiakan.
 
 ## V0.0.120: perbaikan sistem Xbox
 - Ecdsa disamakan dengan Ecdsa asli Minecraft (provider SpongyCastle "SC" tidak ada di dex MC, hack-nya dibuang; Conscrypt hanya SDK < 29).

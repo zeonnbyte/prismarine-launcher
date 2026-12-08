@@ -146,12 +146,12 @@ public class XalExporter {
 
         if (msaUserId == null || msaUserId.isEmpty() || !authJson.has("msaToken")
                 || !hasValidToken(authJson, "xboxLiveXstsToken")) {
-            throw new IllegalStateException("Minecraft credentials are missing or expired.");
+            throw new IllegalStateException("Kredensial Minecraft hilang atau kedaluwarsa. Login ulang.");
         }
         JsonObject msaToken = authJson.getAsJsonObject("msaToken");
         if (msaToken.get("expireTimeMs").getAsLong() <= System.currentTimeMillis()
                 || stringValue(msaToken, "accessToken").isEmpty()) {
-            throw new IllegalStateException("Microsoft credentials are expired. Refresh the account before launching.");
+            throw new IllegalStateException("Kredensial Microsoft kedaluwarsa. Segarkan akun dulu sebelum membuka game.");
         }
 
         String b64User = encodeUserId(msaUserId);
@@ -309,7 +309,7 @@ public class XalExporter {
             }
         }
         if (!ctx.getSharedPreferences(PREFS_KEY, Context.MODE_MULTI_PROCESS).edit().clear().commit()) {
-            throw new IllegalStateException("Minecraft credentials could not be cleared.");
+            throw new IllegalStateException("Kredensial Minecraft gagal dibersihkan.");
         }
     }
 
@@ -328,7 +328,7 @@ public class XalExporter {
             edit.putString("public", kp.get("publicKey").getAsString());
             edit.putString("private", kp.get("privateKey").getAsString());
         }
-        if (!edit.commit()) throw new IllegalStateException("Minecraft device credentials could not be saved.");
+        if (!edit.commit()) throw new IllegalStateException("Kredensial perangkat Minecraft gagal disimpan.");
     }
 
     private static void writeJson(File destination, JsonObject json) {
@@ -340,7 +340,7 @@ public class XalExporter {
             file.finishWrite(output);
         } catch (Exception error) {
             if (output != null) file.failWrite(output);
-            throw new IllegalStateException("Minecraft credentials could not be saved.", error);
+            throw new IllegalStateException("Kredensial Minecraft gagal disimpan.", error);
         }
     }
 

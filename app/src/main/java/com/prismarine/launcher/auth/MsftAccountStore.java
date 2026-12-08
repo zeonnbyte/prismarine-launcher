@@ -50,6 +50,14 @@ public class MsftAccountStore {
         }
     }
 
+    /** V0.0.121: nama yang ditampilkan di UI (tidak pernah null / "null"). */
+    public static String displayName(MsftAccount a) {
+        if (a == null) return "";
+        if (!TextUtils.isEmpty(a.xboxGamertag)) return a.xboxGamertag;
+        if (!TextUtils.isEmpty(a.minecraftUsername)) return a.minecraftUsername;
+        return "Akun Microsoft";
+    }
+
     private static final String FILENAME = "Xal.Accounts.json";
     private static final Gson GSON = new Gson();
     private static final Type LIST_TYPE = new TypeToken<List<MsftAccount>>(){}.getType();
@@ -82,7 +90,7 @@ public class MsftAccountStore {
             file.finishWrite(output);
         } catch (Exception ex) {
             if (output != null) file.failWrite(output);
-            throw new IllegalStateException("The Microsoft account could not be saved.", ex);
+            throw new IllegalStateException("Akun Microsoft gagal disimpan.", ex);
         }
     }
 
@@ -103,13 +111,13 @@ public class MsftAccountStore {
                 return account;
             }
         }
-        throw new IllegalStateException("The Microsoft account was removed. Select an account and try again.");
+        throw new IllegalStateException("Akun Microsoft sudah dihapus. Pilih akun lain lalu coba lagi.");
     }
 
     public static synchronized void exportActiveAccount(Context ctx, String id) {
         MsftAccount active = getActive(ctx);
         if (active == null || !id.equals(active.id)) {
-            throw new IllegalStateException("The active Microsoft account changed. Launch Minecraft again.");
+            throw new IllegalStateException("Akun aktif berubah. Buka Minecraft lagi.");
         }
         if (active.nativeLogin) return;
         XalExporter.exportActiveAccountOrThrow(ctx);
@@ -145,6 +153,13 @@ public class MsftAccountStore {
     /** V0.0.120: simpan akun hasil login di game (tanpa jaringan, tanpa memalsukan cache XAL). */
     public static synchronized MsftAccount addNative(Context ctx, String msUserId, String gamertag, String xuid) {
         List<MsftAccount> list = list(ctx);
+        // V0.0.121: game hanya punya SATU cache XAL (files/Xal.*). Akun hasil login game dengan id lain
+        // sudah tertimpa; kalau dibiarkan, memilihnya akan diam-diam membuka game dengan akun yang berbeda.
+        Iterator<MsftAccount> stale = list.iterator();
+        while (stale.hasNext()) {
+            MsftAccount a = stale.next();
+            if (a.nativeLogin && (msUserId == null || !msUserId.equals(a.msUserId))) stale.remove();
+        }
         for (MsftAccount a : list) a.active = false;
         MsftAccount target = null;
         for (MsftAccount a : list) {
@@ -195,7 +210,7 @@ public class MsftAccountStore {
             account.active = id.equals(account.id);
             if (account.active) selected = account;
         }
-        if (selected == null) throw new IllegalStateException("The Microsoft account is no longer available.");
+        if (selected == null) throw new IllegalStateException("Akun Microsoft sudah tidak tersedia.");
         XalExporter.prepareCachedAccount(ctx, selected);
         save(ctx, accounts);
     }
@@ -206,7 +221,7 @@ public class MsftAccountStore {
         for (MsftAccount a : list) {
             if (id.equals(a.id)) { found = true; break; }
         }
-        if (!found) throw new IllegalStateException("The Microsoft account is no longer available.");
+        if (!found) throw new IllegalStateException("Akun Microsoft sudah tidak tersedia.");
         for (MsftAccount a : list) a.active = id.equals(a.id);
         save(ctx, list);
         XalExporter.exportActiveAccountOrThrow(ctx);

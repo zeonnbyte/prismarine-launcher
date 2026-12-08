@@ -67,7 +67,9 @@ public final class MsftAuthManager {
     }
 
     private static final String TAG = "MsftAuthManager";
-    private static final String GAME_VERSION = "1.21.110";
+    private static final String DEFAULT_GAME_VERSION = "1.21.110";
+    /** V0.0.121: versi game untuk request sertifikat Bedrock, diambil dari Minecraft yang terinstal. */
+    private static volatile String gameVersion = DEFAULT_GAME_VERSION;
     private static final long MIN_DEVICE_POLL_INTERVAL_MS = 5000L;
     private static final long SLOW_DOWN_INCREMENT_MS = 5000L;
     private static final long MAX_TRANSIENT_RETRY_DELAY_MS = 10000L;
@@ -81,6 +83,19 @@ public final class MsftAuthManager {
     public static final String DEFAULT_SCOPE = MsaConstants.SCOPE_TITLE_AUTH;
 
     private MsftAuthManager() {
+    }
+
+    /** Ambil 3 angka pertama versionName Minecraft asli (mis. 1.26.66.1 -> 1.26.66). Gagal = pakai nilai sebelumnya. */
+    public static void detectGameVersion(Context context) {
+        try {
+            String name = context.getApplicationContext().getPackageManager()
+                    .getPackageInfo(com.prismarine.launcher.MinecraftLoader.MC_PKG, 0).versionName;
+            if (name == null) return;
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\d+\\.\\d+\\.\\d+)").matcher(name.trim());
+            if (m.find()) gameVersion = m.group(1);
+        } catch (Throwable ignored) {
+            // Minecraft belum terinstal / versi tak terbaca
+        }
     }
 
     public static MsaApplicationConfig getAppConfig() {
@@ -111,12 +126,12 @@ public final class MsftAuthManager {
 
     public static BedrockAuthManager loginWithCode(String code) throws Exception {
         if (TextUtils.isEmpty(code)) {
-            throw new IllegalArgumentException("Microsoft returned an empty authorization code.");
+            throw new IllegalArgumentException("Microsoft mengembalikan kode otorisasi kosong.");
         }
         HttpClient httpClient = createHttpClient();
         MsaApplicationConfig config = getAppConfig();
         MsaToken token = httpClient.executeAndHandle(new MsaAuthCodeTokenRequest(config, code));
-        return BedrockAuthManager.create(httpClient, GAME_VERSION)
+        return BedrockAuthManager.create(httpClient, gameVersion)
                 .msaApplicationConfig(config)
                 .login(token);
     }
@@ -133,7 +148,7 @@ public final class MsftAuthManager {
         if (TextUtils.isEmpty(token.getRefreshToken())) {
             token = new MsaToken(token.getExpireTimeMs(), token.getAccessToken(), refreshToken);
         }
-        return BedrockAuthManager.create(httpClient, GAME_VERSION)
+        return BedrockAuthManager.create(httpClient, gameVersion)
                 .msaApplicationConfig(config)
                 .login(token);
     }
@@ -169,7 +184,7 @@ public final class MsftAuthManager {
             try {
                 MsaToken token = httpClient.executeAndHandle(new DeviceTokenRequest(config, deviceCode));
                 emitState(stateConsumer, DeviceCodeState.AUTHORIZED);
-                return BedrockAuthManager.create(httpClient, GAME_VERSION)
+                return BedrockAuthManager.create(httpClient, gameVersion)
                         .msaApplicationConfig(config)
                         .login(token);
             } catch (MsaRequestException e) {
@@ -193,13 +208,13 @@ public final class MsftAuthManager {
                     continue;
                 }
                 if ("authorization_declined".equals(error) || "access_denied".equals(error)) {
-                    throw new SecurityException("Microsoft sign-in was declined.", e);
+                    throw new SecurityException("Login Microsoft ditolak.", e);
                 }
                 if ("bad_verification_code".equals(error)) {
-                    throw new SecurityException("Microsoft rejected the device code. Start sign-in again.", e);
+                    throw new SecurityException("Microsoft menolak kode perangkat. Mulai login lagi.", e);
                 }
                 if ("expired_token".equals(error)) {
-                    throw new TimeoutException("The Microsoft device code expired. Start sign-in again.");
+                    throw new TimeoutException("Kode perangkat Microsoft sudah kedaluwarsa. Mulai login lagi.");
                 }
                 throw e;
             } catch (InformativeHttpRequestException e) {
@@ -222,7 +237,7 @@ public final class MsftAuthManager {
             }
         }
 
-        throw new TimeoutException("The Microsoft device code expired. Start sign-in again.");
+        throw new TimeoutException("Kode perangkat Microsoft sudah kedaluwarsa. Mulai login lagi.");
     }
 
     private static final class DeviceAuthorizationRequest extends MsaDeviceCodeRequest {
@@ -233,7 +248,7 @@ public final class MsftAuthManager {
         @Override
         public MsaDeviceCode handle(HttpResponse response, GsonObject json) {
             String uri = json.getString("verification_uri", json.getString("verification_url", null));
-            if (TextUtils.isEmpty(uri)) throw new IllegalStateException("Microsoft did not return a verification address.");
+            if (TextUtils.isEmpty(uri)) throw new IllegalStateException("Microsoft tidak mengembalikan alamat verifikasi.");
             return new MsaDeviceCode(System.currentTimeMillis() + json.reqInt("expires_in") * 1000L,
                     json.getInt("interval", 5) * 1000L, json.reqString("device_code"),
                     json.reqString("user_code"), uri);
@@ -273,8 +288,9 @@ public final class MsftAuthManager {
         if (active != null && active.nativeLogin) {
             return XalNativeImporter.hasNativeLoginData(context) ? LaunchAccountState.READY : LaunchAccountState.NO_ACCOUNT;
         }
-        if (!online) return prepareCachedAccount(context, active);
+        // V0.0.121: tanpa akun sama sekali = NO_ACCOUNT (tawarkan login via game), bukan "sesi offline tidak tersedia".
         if (active == null) return LaunchAccountState.NO_ACCOUNT;
+        if (!online) return prepareCachedAccount(context, active);
         try {
             HttpClient launchClient = client == null ? createHttpClient().setConnectTimeout(3000).setReadTimeout(7000) : client;
             refreshSavedAccount(context, active.id, false, launchClient);
@@ -305,7 +321,7 @@ public final class MsftAuthManager {
     public static synchronized MsftAccountStore.MsftAccount prepareActiveAccount(Context context) throws Exception {
         MsftAccountStore.MsftAccount active = MsftAccountStore.getActive(context);
         if (active == null) {
-            throw new IllegalStateException("No Microsoft account is selected. Sign in from Accounts.");
+            throw new IllegalStateException("Belum ada akun Microsoft yang dipilih. Login dulu lewat tombol akun.");
         }
         return executeWithNetworkRetry(
                 () -> refreshSavedAccount(context, active.id, false),
@@ -331,13 +347,13 @@ public final class MsftAuthManager {
     private static MsftAccountStore.MsftAccount refreshSavedAccount(Context context, String id, boolean activate, HttpClient httpClient) throws Exception {
         MsftAccountStore.MsftAccount account = MsftAccountStore.find(context, id);
         if (account == null || TextUtils.isEmpty(account.serializedAuthManager)) {
-            throw new IllegalArgumentException("Account data is missing or damaged.");
+            throw new IllegalArgumentException("Data akun hilang atau rusak. Login ulang.");
         }
         JsonObject json = JsonParser.parseString(account.serializedAuthManager).getAsJsonObject();
         if (XalExporter.importRefreshToken(context, account, json)) {
             MsftAccountStore.updateAuth(context, id, json.toString());
         }
-        BedrockAuthManager authManager = BedrockAuthManager.fromJson(httpClient, GAME_VERSION, json);
+        BedrockAuthManager authManager = BedrockAuthManager.fromJson(httpClient, gameVersion, json);
         authManager.getMsaToken().getChangeListeners().add(() ->
                 MsftAccountStore.updateAuth(context, id, BedrockAuthManager.toJson(authManager).toString()));
         try {
@@ -373,11 +389,11 @@ public final class MsftAuthManager {
     private static void refreshMsaToken(BedrockAuthManager authManager) throws IOException {
         MsaToken token = authManager.getMsaToken().getCached();
         if (token == null) {
-            throw new IllegalStateException("Microsoft credentials are missing. Sign in again from Accounts.");
+            throw new IllegalStateException("Kredensial Microsoft hilang. Login ulang lewat tombol akun.");
         }
         if (token.getExpireTimeMs() > System.currentTimeMillis() + MSA_REFRESH_MARGIN_MS) return;
         if (TextUtils.isEmpty(token.getRefreshToken())) {
-            throw new IllegalStateException("The Microsoft session cannot be refreshed. Sign in again from Accounts.");
+            throw new IllegalStateException("Sesi Microsoft tidak bisa diperbarui. Login ulang lewat tombol akun.");
         }
         MsaToken refreshed = authManager.getHttpClient().executeAndHandle(
                 new MsaRefreshTokenRequest(authManager.getMsaApplicationConfig(), token));
@@ -461,7 +477,7 @@ public final class MsftAuthManager {
             Context context, BedrockAuthManager authManager, BooleanSupplier cancelled, boolean refresh) throws Exception {
         ensureNotCancelled(cancelled);
         if (context == null || authManager == null) {
-            throw new IllegalArgumentException("Authentication result is missing.");
+            throw new IllegalArgumentException("Hasil autentikasi tidak ada.");
         }
 
         if (refresh) refreshXalCredentials(authManager, cancelled);
@@ -473,7 +489,7 @@ public final class MsftAuthManager {
             msaUserId = certificateChain.getIdentityXuid();
         }
         if (TextUtils.isEmpty(msaUserId)) {
-            throw new IllegalStateException("Microsoft did not return an account identifier.");
+            throw new IllegalStateException("Microsoft tidak mengembalikan ID akun.");
         }
 
         String gamertag = profile.getSettings().get("Gamertag");
@@ -493,7 +509,7 @@ public final class MsftAuthManager {
                 serialized
         );
         if (account == null) {
-            throw new IllegalStateException("The Microsoft account could not be saved.");
+            throw new IllegalStateException("Akun Microsoft gagal disimpan.");
         }
         return account;
     }
@@ -518,16 +534,16 @@ public final class MsftAuthManager {
         Throwable error = unwrap(throwable);
 
         if (error instanceof CancellationException || error instanceof InterruptedException) {
-            return "Microsoft sign-in was cancelled.";
+            return "Login Microsoft dibatalkan.";
         }
         if (error instanceof UnknownHostException) {
-            return "No internet connection or Microsoft could not be reached.";
+            return "Tidak ada koneksi internet atau Microsoft tidak bisa dihubungi.";
         }
         if (error instanceof SocketTimeoutException || error instanceof TimeoutException) {
-            return "Microsoft sign-in timed out. Check your connection and try again.";
+            return "Login Microsoft kehabisan waktu. Cek koneksi lalu coba lagi.";
         }
         if (error instanceof SSLException) {
-            return "A secure connection to Microsoft could not be established.";
+            return "Koneksi aman ke Microsoft gagal dibuat. Cek jam/tanggal HP dan koneksi.";
         }
         if (error instanceof XblRequestException) {
             XblRequestException xblError = (XblRequestException) error;
@@ -535,22 +551,22 @@ public final class MsftAuthManager {
             if (!TextUtils.isEmpty(message) && !"An unknown error occurred".equals(message)) {
                 return message;
             }
-            return "Xbox rejected this account. Check the account's Xbox profile, age, family, region, and privacy settings.";
+            return "Xbox menolak akun ini. Cek profil Xbox, umur, pengaturan keluarga, wilayah, dan privasi akun.";
         }
         if (error instanceof MsaRequestException) {
             MsaRequestException msaError = (MsaRequestException) error;
             String code = normalizeError(msaError.getError());
             if ("invalid_grant".equals(code)) {
-                return "The Microsoft sign-in session expired or was already used. Start sign-in again.";
+                return "Sesi login Microsoft sudah kedaluwarsa atau sudah dipakai. Login ulang.";
             }
             if ("access_denied".equals(code) || "authorization_declined".equals(code)) {
-                return "Microsoft sign-in was cancelled or declined.";
+                return "Login Microsoft dibatalkan atau ditolak.";
             }
             if ("expired_token".equals(code)) {
-                return "The Microsoft sign-in code expired. Start sign-in again.";
+                return "Kode login Microsoft kedaluwarsa. Login ulang.";
             }
             if ("bad_verification_code".equals(code)) {
-                return "Microsoft rejected the device code. Start sign-in again.";
+                return "Microsoft menolak kode perangkat. Mulai login lagi.";
             }
             if (!TextUtils.isEmpty(msaError.getErrorMessage())) {
                 return msaError.getErrorMessage();
@@ -566,25 +582,25 @@ public final class MsftAuthManager {
             HttpRequestException requestError = (HttpRequestException) error;
             int status = requestError.getResponse() != null ? requestError.getResponse().getStatusCode() : 0;
             if (status == 400) {
-                return "Microsoft rejected the sign-in request. Start a new sign-in or use Device Code login.";
+                return "Microsoft menolak permintaan login. Mulai login baru atau pakai Device Code.";
             }
             if (status == 401) {
-                return "The Microsoft session expired. Sign in again.";
+                return "Sesi Microsoft berakhir. Login ulang.";
             }
             if (status == 403) {
-                return "Microsoft or Xbox denied access for this account.";
+                return "Microsoft atau Xbox menolak akses akun ini.";
             }
             if (status == 429) {
-                return "Too many sign-in attempts. Wait a moment and try again.";
+                return "Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.";
             }
             if (status >= 500) {
-                return "Microsoft or Xbox is temporarily unavailable. Try again later.";
+                return "Microsoft atau Xbox sedang bermasalah. Coba lagi nanti.";
             }
         }
 
         String message = error != null ? error.getMessage() : null;
         if (TextUtils.isEmpty(message) || "{}".equals(message.trim())) {
-            return "Microsoft sign-in failed. Start a new sign-in or use Device Code login.";
+            return "Login Microsoft gagal. Mulai login baru atau pakai Device Code.";
         }
         return message;
     }
@@ -705,7 +721,7 @@ public final class MsftAuthManager {
 
     private static void ensureNotCancelled(BooleanSupplier cancelled) throws InterruptedException {
         if (Thread.currentThread().isInterrupted() || (cancelled != null && cancelled.getAsBoolean())) {
-            throw new InterruptedException("Microsoft sign-in was cancelled.");
+            throw new InterruptedException("Login Microsoft dibatalkan.");
         }
     }
 

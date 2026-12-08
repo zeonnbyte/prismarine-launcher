@@ -33,15 +33,42 @@ public final class XalNativeImporter {
         void onError(String message);
     }
 
+    private static final String FLAG_PREFS = "prismarine_native_login";
+    private static final String KEY_PENDING = "pending_native_login";
+
     /** True kalau ada cache XAL hasil login game di files/ (bukan di files/xal/). */
     public static boolean hasNativeLoginData(Context ctx) {
+        return !currentUserId(ctx).isEmpty();
+    }
+
+    /** ID akun (isi "default" di Xal.*.Default.json) yang sekarang dipakai game, "" kalau tidak ada. */
+    public static String currentUserId(Context ctx) {
         File f = new File(ctx.getApplicationContext().getFilesDir(), PREFIX + "Default.json");
-        if (!f.isFile() && !new File(f.getPath() + ".bak").exists()) return false;
+        if (!f.isFile() && !new File(f.getPath() + ".bak").exists()) return "";
         try {
-            return !stringField(readJson(f), "default").isEmpty();
+            return stringField(readJson(f), "default");
         } catch (Throwable t) {
-            return false;
+            return "";
         }
+    }
+
+    /**
+     * V0.0.121: user memilih "Login lewat game". Saat kembali ke launcher, akun dari game diimpor dan dipakai
+     * walaupun masih ada akun launcher yang aktif (sebelumnya import hanya jalan kalau belum ada akun sama sekali).
+     */
+    public static void markPending(Context ctx) {
+        ctx.getApplicationContext().getSharedPreferences(FLAG_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PENDING, true).commit();
+    }
+
+    public static void clearPending(Context ctx) {
+        ctx.getApplicationContext().getSharedPreferences(FLAG_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_PENDING, false).commit();
+    }
+
+    public static boolean isPending(Context ctx) {
+        return ctx.getApplicationContext().getSharedPreferences(FLAG_PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_PENDING, false);
     }
 
     public static void importAsync(Context ctx, Callback callback) {
@@ -95,6 +122,7 @@ public final class XalNativeImporter {
         }
         if (gamertag.isEmpty()) gamertag = "Akun game";
         MsftAccountStore.MsftAccount account = MsftAccountStore.addNative(ctx, fileId, gamertag, xuid);
+        clearPending(ctx);
         com.prismarine.launcher.Log.i("XalNativeImporter: akun dari game dicatat (" + gamertag + "), file XAL game dibiarkan");
         return account;
     }
